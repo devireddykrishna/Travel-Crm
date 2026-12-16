@@ -175,14 +175,10 @@ let state = {
   invoiceHistoryVehicleFilter: 'ALL',
   invoiceHistoryPage: 1,
   tripExpensesTab: 'OVERVIEW',
-  tripExpensesViewFilter: 'ALL',
   tripExpensesDatePreset: 'ALL',
   tripExpensesFromDate: '',
   tripExpensesToDate: '',
   tripExpensesDateMenuOpen: false,
-  tripExpensesFilterPanelOpen: false,
-  tripExpensesSearch: '',
-  tripExpensesVehicleFilter: 'ALL',
   tripExpensesPage: 1,
   tripExpensesNotice: '',
   bookings: [],
@@ -8245,38 +8241,13 @@ function getFilteredCompletedTripsForDashboardWeb() {
   const range = getTripExpensesDateRangeWeb();
   const fromMs = range.from ? parseDdMmYyyyToMs(range.from) : null;
   const toMs = range.to ? parseDdMmYyyyToMs(range.to) : null;
-  const viewFilter = state.tripExpensesViewFilter || 'ALL';
-  const vehFilter = state.tripExpensesVehicleFilter || 'ALL';
-  const q = String(state.tripExpensesSearch || '').trim().toLowerCase();
 
-  return completedAll.filter((b, idx) => {
+  return completedAll.filter(b => {
     if (fromMs !== null || toMs !== null) {
       const tMs = parseDdMmYyyyToMs(b.tripDate);
       if (tMs === null) return false;
       if (fromMs !== null && tMs < fromMs) return false;
       if (toMs !== null && tMs > toMs) return false;
-    }
-    const expTotal = getBookingTripExpensesTotal(b);
-    if (viewFilter === 'WITH_EXPENSES' && expTotal <= 0) return false;
-    if (viewFilter === 'NO_EXPENSES' && expTotal > 0) return false;
-    if (viewFilter === 'PAID' && String(b.paymentStatus || '').toLowerCase() !== 'paid') return false;
-    if (viewFilter === 'PENDING_PAY' && String(b.paymentStatus || '').toLowerCase() === 'paid') return false;
-    if (vehFilter !== 'ALL' && String(b.vehicleCategory || '') !== vehFilter) return false;
-    if (q) {
-      const ref = buildTripRefCodeWeb(b, idx).toLowerCase();
-      const hay = [
-        ref,
-        b.customerName,
-        b.companyName,
-        b.pickupLocation,
-        b.dropLocation,
-        b.vehicleNumber,
-        b.vehicleModel,
-        b.vehicleCategory,
-        b.driverName,
-        b.tripDate
-      ].join(' ').toLowerCase();
-      if (!hay.includes(q)) return false;
     }
     return true;
   });
@@ -8284,12 +8255,6 @@ function getFilteredCompletedTripsForDashboardWeb() {
 
 function setTripExpensesTab(tabKey) {
   state.tripExpensesTab = tabKey || 'OVERVIEW';
-  state.tripExpensesPage = 1;
-  renderApp();
-}
-
-function setTripExpensesViewFilter(viewVal) {
-  state.tripExpensesViewFilter = viewVal || 'ALL';
   state.tripExpensesPage = 1;
   renderApp();
 }
@@ -8319,26 +8284,11 @@ function applyTripExpensesCustomDates() {
   renderApp();
 }
 
-function toggleTripExpensesFilterPanel() {
-  state.tripExpensesFilterPanelOpen = !state.tripExpensesFilterPanelOpen;
-  renderApp();
-}
-
-function updateTripExpensesFilters() {
-  state.tripExpensesSearch = document.getElementById('te-filter-search')?.value || '';
-  state.tripExpensesVehicleFilter = document.getElementById('te-filter-veh')?.value || 'ALL';
-  state.tripExpensesPage = 1;
-  renderApp();
-}
-
 function resetTripExpensesFilters() {
-  state.tripExpensesViewFilter = 'ALL';
   state.tripExpensesDatePreset = 'ALL';
   state.tripExpensesFromDate = '';
   state.tripExpensesToDate = '';
   state.tripExpensesDateMenuOpen = false;
-  state.tripExpensesSearch = '';
-  state.tripExpensesVehicleFilter = 'ALL';
   state.tripExpensesPage = 1;
   renderApp();
 }
@@ -8575,67 +8525,6 @@ function downloadTripExpensesReportPdf() {
   openPreviewSheetModal('Trips & Expenses Report (Completed Trips)', sheetHtml, fileName);
 }
 
-function exportTripExpensesExcel() {
-  const trips = getFilteredCompletedTripsForDashboardWeb();
-  const stats = computeTripExpensesStatsWeb(trips);
-  const range = getTripExpensesDateRangeWeb();
-  const agencyName = (state.settings.agencyName || '').trim() || 'Travel CRM';
-  const rows = trips.map((b, idx) => {
-    const ref = buildTripRefCodeWeb(b, idx);
-    const fare = Number(b.totalAmount) || 0;
-    const exp = getBookingTripExpensesTotal(b);
-    const gst = Number(b.gstAmount) || 0;
-    const profit = fare - exp - gst;
-    return `<tr>
-      <td>${idx + 1}</td>
-      <td>${escapeHtml(ref)}</td>
-      <td>${escapeHtml(isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '')}</td>
-      <td>${escapeHtml(b.customerName || '')}</td>
-      <td>${escapeHtml(b.pickupLocation || '')} -> ${escapeHtml(b.dropLocation || '')}</td>
-      <td>${escapeHtml(b.vehicleNumber || b.vehicleCategory || '')}</td>
-      <td>${escapeHtml(b.driverName || '')}</td>
-      <td class="num">${fare}</td>
-      <td class="num">${Number(b.fuelExpense) || 0}</td>
-      <td class="num">${Number(b.driverBata) || 0}</td>
-      <td class="num">${Number(b.tollExpense) || 0}</td>
-      <td class="num">${Number(b.parkingExpense) || 0}</td>
-      <td class="num">${Number(b.otherExpense) || 0}</td>
-      <td class="num bold">${exp}</td>
-      <td class="num bold">${profit}</td>
-    </tr>`;
-  }).join('');
-
-  const excelHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-  <head><meta charset="UTF-8" /><style>
-    body { font-family: Arial, sans-serif; font-size: 11pt; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #CBD5E1; padding: 6px 9px; text-align: left; }
-    th { background-color: #0A66EE; color: #FFFFFF; font-weight: bold; }
-    .num { text-align: right; mso-number-format:"#,##0.00"; }
-    .bold { font-weight: bold; }
-  </style></head>
-  <body>
-    <h2>${escapeHtml(agencyName)} &mdash; Completed Trips &amp; Expenses</h2>
-    <p><b>Period:</b> ${escapeHtml(range.label)} &nbsp;|&nbsp; <b>Trips:</b> ${stats.count} &nbsp;|&nbsp; <b>Total Fare:</b> ${stats.totalFare} &nbsp;|&nbsp; <b>Total Expenses:</b> ${stats.totalExp} &nbsp;|&nbsp; <b>Net Profit:</b> ${stats.netProfit}</p>
-    <table>
-      <tr><th>#</th><th>Trip Ref</th><th>Trip Date</th><th>Customer</th><th>Route</th><th>Vehicle</th><th>Driver</th><th>Fare (INR)</th><th>Fuel</th><th>Driver Bata</th><th>Toll</th><th>Parking</th><th>Others</th><th>Total Expenses</th><th>Net Profit</th></tr>
-      ${rows}
-    </table>
-  </body></html>`;
-
-  const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `Trips_Expenses_${todayDdMmYyyy()}.xls`;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 400);
-}
-
 function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
   const tripOptions = completedTrips.map(t => `
     <option value="${t.id}" ${activeTrip && activeTrip.id === t.id ? 'selected' : ''}>
@@ -8826,8 +8715,8 @@ function renderTripExpensesSection() {
 
   const stats = computeTripExpensesStatsWeb(filteredTrips);
   const range = getTripExpensesDateRangeWeb();
-  const activeTab = state.tripExpensesTab || 'OVERVIEW';
-  const viewFilter = state.tripExpensesViewFilter || 'ALL';
+  const allowedTabs = ['OVERVIEW', 'DETAILS', 'EXPENSES', 'PROFIT'];
+  const activeTab = allowedTabs.includes(state.tripExpensesTab) ? state.tripExpensesTab : 'OVERVIEW';
   const pageSize = 5;
   const totalPages = Math.max(1, Math.ceil(filteredTrips.length / pageSize));
   const curPage = Math.min(Math.max(1, state.tripExpensesPage || 1), totalPages);
@@ -8870,7 +8759,7 @@ function renderTripExpensesSection() {
           <input type="date" id="te-date-from" value="${escapeHtml(state.tripExpensesFromDate || '')}" />
           <input type="date" id="te-date-to" value="${escapeHtml(state.tripExpensesToDate || '')}" />
         </div>
-        <button type="button" class="te-add-btn" style="justify-content:center; padding:7px 10px; font-size:12px;" onclick="applyTripExpensesCustomDates()">Apply Range</button>
+        <button type="button" class="te-add-btn" style="justify-content:center; height:32px; padding:0 10px; font-size:12px;" onclick="applyTripExpensesCustomDates()">Apply Range</button>
       </div>
     </div>
   ` : '';
@@ -8882,7 +8771,6 @@ function renderTripExpensesSection() {
         <button type="button" class="te-tab-pill ${activeTab === 'DETAILS' ? 'active' : ''}" onclick="setTripExpensesTab('DETAILS')">Trip Details (List)</button>
         <button type="button" class="te-tab-pill ${activeTab === 'EXPENSES' ? 'active' : ''}" onclick="setTripExpensesTab('EXPENSES')">Trip Expenses (List)</button>
         <button type="button" class="te-tab-pill ${activeTab === 'PROFIT' ? 'active' : ''}" onclick="setTripExpensesTab('PROFIT')">Trip Wise Profit</button>
-        <button type="button" class="te-tab-pill ${activeTab === 'ANALYTICS' ? 'active' : ''}" onclick="setTripExpensesTab('ANALYTICS')">Analytics &amp; Reports</button>
       </div>
       <div class="te-toolbar-right">
         <div class="te-date-wrap">
@@ -8893,10 +8781,16 @@ function renderTripExpensesSection() {
           </button>
           ${dateMenuHtml}
         </div>
-        <button type="button" class="te-add-btn" onclick="openTripExpenseEditor(null)">
-          <span>+</span>
-          <span>${completedAll.length > 0 ? 'Add Trip Expenses' : 'Add Trip'}</span>
-        </button>
+        <div class="te-action-btns">
+          <button type="button" class="te-add-btn" onclick="openTripExpenseEditor(null)">
+            <span>+</span>
+            <span>Add Trip Expenses</span>
+          </button>
+          <button type="button" class="te-pdf-btn" onclick="downloadTripExpensesReportPdf()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            <span>Download Report PDF</span>
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -8919,7 +8813,7 @@ function renderTripExpensesSection() {
       </div>
       <div class="te-kpi-card fare">
         <div class="te-kpi-icon blue">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 5h6l1 3H8l1-3z"/><path d="M6 10c-1.5 2-2 4.5-2 7a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3c0-2.5-.5-5-2-7H6z"/><path d="M12 12v5M10 14h4"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 5h6l1 3H8l1-3z"/><path d="M6 10c-1.5 2-2 4.5-2 7a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3c0-2.5-.5-5-2-7H6z"/><path d="M12 12v5M10 14h4"/></svg>
         </div>
         <div>
           <div class="te-kpi-label">Total Trip Fare</div>
@@ -8928,16 +8822,16 @@ function renderTripExpensesSection() {
       </div>
       <div class="te-kpi-card expenses">
         <div class="te-kpi-icon rose">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15"/><path d="M2 20h15M8 7h3M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-7l-3-3"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15"/><path d="M2 20h15M8 7h3M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-7l-3-3"/></svg>
         </div>
         <div>
-          <div class="te-kpi-label">Total Expenses</div>
+          <div class="te-kpi-label">Total Trip Expenses</div>
           <div class="te-kpi-value">${formatTeMoney(stats.totalExp)}</div>
         </div>
       </div>
       <div class="te-kpi-card profit">
         <div class="te-kpi-icon green">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 19h16"/><path d="M6 16v-3M10 16v-5M14 16V9M18 16V6"/><path d="M5 10l5-4 4 3 6-5"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 19h16"/><path d="M6 16v-3M10 16v-5M14 16V9M18 16V6"/><path d="M5 10l5-4 4 3 6-5"/></svg>
         </div>
         <div>
           <div class="te-kpi-label">Net Profit</div>
@@ -8951,29 +8845,11 @@ function renderTripExpensesSection() {
     </div>
   `;
 
-  const filterDrawerHtml = state.tripExpensesFilterPanelOpen ? `
-    <div class="te-filter-drawer">
-      <div class="te-filter-field">
-        <label>Search Customer, Trip Ref, Route, Vehicle or Driver</label>
-        <input type="text" id="te-filter-search" placeholder="e.g. Vijayawada, TRP-0001, Swift..." value="${escapeHtml(state.tripExpensesSearch || '')}" oninput="updateTripExpensesFilters()" />
-      </div>
-      <div class="te-filter-field" style="max-width:220px;">
-        <label>Vehicle Category</label>
-        <select id="te-filter-veh" onchange="updateTripExpensesFilters()">
-          <option value="ALL" ${(state.tripExpensesVehicleFilter || 'ALL') === 'ALL' ? 'selected' : ''}>All Categories</option>
-          ${['Sedan', 'Compact SUV', 'SUV', 'Tourist Traveller'].map(cat => `<option value="${cat}" ${state.tripExpensesVehicleFilter === cat ? 'selected' : ''}>${cat}</option>`).join('')}
-        </select>
-      </div>
-      <button type="button" class="btn-outlined" style="height:34px;" onclick="resetTripExpensesFilters()">Reset Filters</button>
-    </div>
-  ` : '';
-
   const tabTitles = {
     OVERVIEW: 'All Trips – Details',
     DETAILS: 'Trip Details (List)',
     EXPENSES: 'Trip Expenses (List)',
-    PROFIT: 'Trip Wise Profit',
-    ANALYTICS: 'Analytics & Vehicle Profitability'
+    PROFIT: 'Trip Wise Profit'
   };
 
   let tableBodyHtml = '';
@@ -8986,55 +8862,8 @@ function renderTripExpensesSection() {
   } else if (filteredTrips.length === 0) {
     tableBodyHtml = `
       <div class="te-empty-box">
-        No completed trips match the active filters.
-        <button type="button" class="btn-outlined" style="margin-left:8px;" onclick="resetTripExpensesFilters()">Reset Filters</button>
-      </div>
-    `;
-  } else if (activeTab === 'ANALYTICS') {
-    const vehicleGroups = {};
-    filteredTrips.forEach(b => {
-      const key = (b.vehicleNumber || b.vehicleModel || b.vehicleCategory || 'Unassigned').trim();
-      if (!vehicleGroups[key]) {
-        vehicleGroups[key] = { label: key, category: b.vehicleCategory || '-', trips: 0, fare: 0, exp: 0, gst: 0 };
-      }
-      vehicleGroups[key].trips += 1;
-      vehicleGroups[key].fare += Number(b.totalAmount) || 0;
-      vehicleGroups[key].exp += getBookingTripExpensesTotal(b);
-      vehicleGroups[key].gst += Number(b.gstAmount) || 0;
-    });
-    const vehRows = Object.values(vehicleGroups).map((g, i) => {
-      const profit = g.fare - g.exp - g.gst;
-      const margin = g.fare > 0 ? ((profit / g.fare) * 100).toFixed(1) : '0.0';
-      return `
-        <tr>
-          <td>${i + 1}</td>
-          <td><span class="te-veh-pill">${escapeHtml(g.label)}</span></td>
-          <td>${escapeHtml(g.category)}</td>
-          <td class="center"><strong>${g.trips}</strong></td>
-          <td class="num">${g.fare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="num" style="color:#DC2626;">${g.exp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="num" style="color:#15803D; font-weight:800;">${profit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="center"><span class="te-status-pill completed">${margin}%</span></td>
-        </tr>
-      `;
-    }).join('');
-    tableBodyHtml = `
-      <div class="te-table-wrap">
-        <table class="te-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Vehicle</th>
-              <th>Category</th>
-              <th class="center">Completed Trips</th>
-              <th class="num">Total Fare (&#8377;)</th>
-              <th class="num">Total Expenses (&#8377;)</th>
-              <th class="num">Net Profit (&#8377;)</th>
-              <th class="center">Margin %</th>
-            </tr>
-          </thead>
-          <tbody>${vehRows}</tbody>
-        </table>
+        No completed trips found in the selected date range.
+        <button type="button" class="btn-outlined" style="margin-left:8px;" onclick="resetTripExpensesFilters()">Show All Dates</button>
       </div>
     `;
   } else {
@@ -9232,15 +9061,7 @@ function renderTripExpensesSection() {
           <span class="te-main-title-icon">${carSvg}</span>
           <h2 class="te-main-title">${escapeHtml(tabTitles[activeTab] || 'All Trips – Details')}</h2>
         </div>
-        <select class="te-view-select" onchange="setTripExpensesViewFilter(this.value)">
-          <option value="ALL" ${viewFilter === 'ALL' ? 'selected' : ''}>View: All Trips</option>
-          <option value="WITH_EXPENSES" ${viewFilter === 'WITH_EXPENSES' ? 'selected' : ''}>View: With Expenses Logged</option>
-          <option value="NO_EXPENSES" ${viewFilter === 'NO_EXPENSES' ? 'selected' : ''}>View: Pending Expenses</option>
-          <option value="PAID" ${viewFilter === 'PAID' ? 'selected' : ''}>View: Paid Trips</option>
-          <option value="PENDING_PAY" ${viewFilter === 'PENDING_PAY' ? 'selected' : ''}>View: Pending Payment</option>
-        </select>
       </div>
-      ${filterDrawerHtml}
       ${tableBodyHtml}
     </div>
   `;
@@ -9306,67 +9127,6 @@ function renderTripExpensesSection() {
             </tr>
           </tbody>
         </table>
-      </div>
-
-      <div class="te-summary-card">
-        <div class="te-card-head">
-          <span class="te-card-head-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
-          </span>
-          <h3>Top Metrics &amp; Quick Actions</h3>
-        </div>
-        <div class="te-metrics-mini-grid">
-          <div class="te-mini-metric amber">
-            <div class="te-mini-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg>
-            </div>
-            <div>
-              <div class="te-mini-title">Highest Fare Trip</div>
-              <div class="te-mini-val">${formatTeMoney(stats.highestFare)}</div>
-            </div>
-          </div>
-          <div class="te-mini-metric green">
-            <div class="te-mini-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
-            </div>
-            <div>
-              <div class="te-mini-title">Highest Profit Trip</div>
-              <div class="te-mini-val">${formatTeMoney(stats.highestProfit)}</div>
-            </div>
-          </div>
-          <div class="te-mini-metric blue">
-            <div class="te-mini-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-            </div>
-            <div>
-              <div class="te-mini-title">Avg. Fare / Trip</div>
-              <div class="te-mini-val">${formatTeMoney(stats.avgFare)}</div>
-            </div>
-          </div>
-          <div class="te-mini-metric purple">
-            <div class="te-mini-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.66 3.13 3 7 3s7-1.34 7-3V7"/><path d="M5 12v5c0 1.66 3.13 3 7 3s7-1.34 7-3v-5"/></svg>
-            </div>
-            <div>
-              <div class="te-mini-title">Avg. Profit / Trip</div>
-              <div class="te-mini-val">${formatTeMoney(stats.avgProfit)}</div>
-            </div>
-          </div>
-        </div>
-        <div class="te-quick-actions-row">
-          <button type="button" class="te-qa-btn pdf" onclick="downloadTripExpensesReportPdf()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-            <span>Download Report (PDF)</span>
-          </button>
-          <button type="button" class="te-qa-btn excel" onclick="exportTripExpensesExcel()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
-            <span>Export (Excel)</span>
-          </button>
-          <button type="button" class="te-qa-btn filter ${state.tripExpensesFilterPanelOpen ? 'active' : ''}" onclick="toggleTripExpensesFilterPanel()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
-            <span>Filter</span>
-          </button>
-        </div>
       </div>
     </div>
   `;
