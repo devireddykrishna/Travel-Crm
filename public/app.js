@@ -155,6 +155,15 @@ let state = {
   selectedDriverDocUploadId: null,
   driverFormDraftDocs: [],
   editingCustomerId: null,
+  bookingHistorySearch: '',
+  bookingHistoryStatus: 'ALL',
+  bookingHistoryDatePreset: 'ALL',
+  bookingHistoryFromDate: '',
+  bookingHistoryToDate: '',
+  bookingHistoryDateMenuOpen: false,
+  bookingHistoryFiltersOpen: false,
+  bookingHistoryVehicleFilter: 'ALL',
+  bookingHistoryPaymentFilter: 'ALL',
   bookings: [],
   drivers: [],
   vehicles: [],
@@ -4931,59 +4940,584 @@ function updateLiveTotalDisplay(prefix, dist, subTotal, gst, rate) {
   }
 }
 
-function renderBookingHistorySection() {
-  const header = renderModuleHeader('Booking History', 'New Booking', 'openBookingModal(null, false)');
-  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
-  const inlineForm = state.isFormOpen ? buildBookingFormFieldsHtml(editingObj, false, 'bk') : '';
-  const historyList = state.bookings.length === 0
-    ? `<div id="booking-history-cards-anchor" class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Click <strong>+ New Booking</strong> at the top right to open the Cab Booking Form.</div>`
-    : `<div id="booking-history-cards-anchor">` + state.bookings.map(b => `
-      <div class="crm-white-card">
-        <div class="card-header-line">
-          <div class="card-title-group">
-            <div class="blue-icon-tile">&#128663;</div>
-            <div>
-              <div class="card-main-heading">${b.customerName}${b.companyName ? ' — ' + b.companyName : ''} (${b.vehicleCategory}${b.vehicleModel ? ' • ' + b.vehicleModel : ''})</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'}</div>
+function getBookingHistoryBucket(b) {
+  const s = String((b && b.tripStatus) || '').trim().toLowerCase();
+  if (s === 'completed') return 'Completed';
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
+  if (s === 'upcoming' || s === 'scheduled') return 'Upcoming';
+  return 'Ongoing';
+}
+
+function formatSingularVehicleCategory(cat) {
+  const val = String(cat || '').trim();
+  if (val === 'Sedans') return 'Sedan';
+  if (val === 'Compact SUVs') return 'Compact SUV';
+  if (val === 'SUVs') return 'SUV';
+  if (val === 'Tourist Travellers') return 'Tourist Traveller';
+  return val || 'Sedan';
+}
+
+function getBookingHistoryDateRange() {
+  const preset = state.bookingHistoryDatePreset || 'ALL';
+  const now = new Date();
+  const fmtIso = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const fmtPretty = (iso) => {
+    const ms = parseDdMmYyyyToMs(iso);
+    if (ms === null) return iso;
+    const d = new Date(ms);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  };
+  if (preset === 'THIS_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const sIso = fmtIso(start);
+    const eIso = fmtIso(end);
+    return { from: sIso, to: eIso, label: `${fmtPretty(sIso)} – ${fmtPretty(eIso)}` };
+  }
+  if (preset === 'LAST_15') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14);
+    const sIso = fmtIso(start);
+    const eIso = fmtIso(now);
+    return { from: sIso, to: eIso, label: `${fmtPretty(sIso)} – ${fmtPretty(eIso)}` };
+  }
+  if (preset === 'CUSTOM' && (state.bookingHistoryFromDate || state.bookingHistoryToDate)) {
+    const fromLabel = state.bookingHistoryFromDate ? fmtPretty(state.bookingHistoryFromDate) : 'Start';
+    const toLabel = state.bookingHistoryToDate ? fmtPretty(state.bookingHistoryToDate) : 'End';
+    return {
+      from: state.bookingHistoryFromDate || '',
+      to: state.bookingHistoryToDate || '',
+      label: `${fromLabel} – ${toLabel}`
+    };
+  }
+  return { from: '', to: '', label: 'All Dates' };
+}
+
+function getBookingsMatchingSearchAndDate() {
+  const q = String(state.bookingHistorySearch || '').trim().toLowerCase();
+  const range = getBookingHistoryDateRange();
+  const fromMs = range.from ? parseDdMmYyyyToMs(range.from) : null;
+  const toMsRaw = range.to ? parseDdMmYyyyToMs(range.to) : null;
+  const toMs = toMsRaw !== null ? toMsRaw + 86399999 : null;
+  const vehFilter = state.bookingHistoryVehicleFilter || 'ALL';
+  const payFilter = state.bookingHistoryPaymentFilter || 'ALL';
+
+  return state.bookings.filter(b => {
+    if (fromMs !== null || toMs !== null) {
+      const tripMs = parseDdMmYyyyToMs(b.tripDate);
+      if (tripMs === null) return false;
+      if (fromMs !== null && tripMs < fromMs) return false;
+      if (toMs !== null && tripMs > toMs) return false;
+    }
+    if (vehFilter !== 'ALL' && String(b.vehicleCategory || '') !== vehFilter) {
+      return false;
+    }
+    if (payFilter !== 'ALL' && String(b.paymentStatus || '') !== payFilter) {
+      return false;
+    }
+    if (!q) return true;
+    const invNo = buildInvoiceNumber(b).toLowerCase();
+    const haystack = [
+      b.id,
+      invNo,
+      b.customerName,
+      b.companyName,
+      b.customerPhone,
+      b.customerAddress,
+      b.pickupLocation,
+      b.dropLocation,
+      b.tripPackage,
+      b.vehicleCategory,
+      b.vehicleModel,
+      b.vehicleNumber,
+      b.driverName,
+      b.driverPhone
+    ].join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+function renderBookingVehicleSvg(category) {
+  const cat = String(category || '').toLowerCase();
+  if (cat.includes('traveller')) {
+    return `<svg width="86" height="54" viewBox="0 0 96 58" fill="none" aria-hidden="true">
+      <rect x="8" y="14" width="76" height="29" rx="7" fill="#E2E8F0" stroke="#64748B" stroke-width="2"/>
+      <path d="M68 14h10l7 11v18H68V14z" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+      <rect x="14" y="19" width="14" height="9" rx="2" fill="#BAE6FD" stroke="#64748B" stroke-width="1.3"/>
+      <rect x="32" y="19" width="14" height="9" rx="2" fill="#BAE6FD" stroke="#64748B" stroke-width="1.3"/>
+      <rect x="50" y="19" width="14" height="9" rx="2" fill="#BAE6FD" stroke="#64748B" stroke-width="1.3"/>
+      <circle cx="25" cy="44" r="7" fill="#1E293B"/><circle cx="25" cy="44" r="3" fill="#CBD5E1"/>
+      <circle cx="71" cy="44" r="7" fill="#1E293B"/><circle cx="71" cy="44" r="3" fill="#CBD5E1"/>
+    </svg>`;
+  }
+  if (cat.includes('suv')) {
+    return `<svg width="86" height="54" viewBox="0 0 96 58" fill="none" aria-hidden="true">
+      <path d="M12 37l4-13 13-9h35l13 9 7 4v11H12v-2z" fill="#E2E8F0" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M29 17h16v8H24l5-8zM49 17h13l8 8H49v-8z" fill="#BAE6FD" stroke="#64748B" stroke-width="1.3" stroke-linejoin="round"/>
+      <circle cx="26" cy="41" r="7.5" fill="#1E293B"/><circle cx="26" cy="41" r="3.2" fill="#CBD5E1"/>
+      <circle cx="70" cy="41" r="7.5" fill="#1E293B"/><circle cx="70" cy="41" r="3.2" fill="#CBD5E1"/>
+    </svg>`;
+  }
+  return `<svg width="88" height="54" viewBox="0 0 96 58" fill="none" aria-hidden="true">
+    <path d="M10 38l5-9 13-11h31l15 11 11 4v8H10v-3z" fill="#F1F5F9" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M29 20h15v8H23l6-8zM48 20h10l10 8H48v-8z" fill="#BAE6FD" stroke="#64748B" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M77 33h7v4h-7z" fill="#FDE68A"/>
+    <circle cx="26" cy="41" r="7.2" fill="#1E293B"/><circle cx="26" cy="41" r="3" fill="#E2E8F0"/>
+    <circle cx="70" cy="41" r="7.2" fill="#1E293B"/><circle cx="70" cy="41" r="3" fill="#E2E8F0"/>
+  </svg>`;
+}
+
+function renderBookingHistoryTabsHtml(baseList) {
+  const activeStatus = state.bookingHistoryStatus || 'ALL';
+  const counts = {
+    ALL: baseList.length,
+    Completed: baseList.filter(b => getBookingHistoryBucket(b) === 'Completed').length,
+    Ongoing: baseList.filter(b => getBookingHistoryBucket(b) === 'Ongoing').length,
+    Upcoming: baseList.filter(b => getBookingHistoryBucket(b) === 'Upcoming').length,
+    Cancelled: baseList.filter(b => getBookingHistoryBucket(b) === 'Cancelled').length
+  };
+  const tabs = [
+    {
+      id: 'ALL',
+      label: `All Bookings (${counts.ALL})`,
+      icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`
+    },
+    {
+      id: 'Completed',
+      label: `Completed (${counts.Completed})`,
+      icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>`
+    },
+    {
+      id: 'Ongoing',
+      label: `Ongoing (${counts.Ongoing})`,
+      icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`
+    },
+    {
+      id: 'Upcoming',
+      label: `Upcoming (${counts.Upcoming})`,
+      icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>`
+    },
+    {
+      id: 'Cancelled',
+      label: `Cancelled (${counts.Cancelled})`,
+      icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg>`
+    }
+  ];
+  return tabs.map(t => `
+    <button type="button" class="bh-tab-pill ${activeStatus === t.id ? 'active' : ''}" onclick="setBookingHistoryStatus('${t.id}')">
+      ${t.icon}
+      <span>${t.label}</span>
+    </button>
+  `).join('');
+}
+
+function renderBookingHistoryCardHtml(b) {
+  const bucket = getBookingHistoryBucket(b);
+  const statusClass = bucket === 'Completed'
+    ? 'completed'
+    : bucket === 'Cancelled'
+      ? 'cancelled'
+      : bucket === 'Upcoming'
+        ? 'upcoming'
+        : 'ongoing';
+  const statusLabel = bucket === 'Ongoing' && String(b.tripStatus || '').toLowerCase() === 'active'
+    ? 'Ongoing'
+    : escapeHtml(b.tripStatus || bucket);
+  const singularCat = escapeHtml(formatSingularVehicleCategory(b.vehicleCategory));
+  const modelText = b.vehicleModel ? ` • ${escapeHtml(b.vehicleModel)}` : '';
+  const companyText = b.companyName ? ` — ${escapeHtml(b.companyName)}` : '';
+  const displayDate = escapeHtml(isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '—');
+  const displayPickup = escapeHtml(b.pickupTime ? formatPickupTime12h(b.pickupTime) : '12:00 AM');
+  const totalExpVal = getBookingTripExpensesTotal(b);
+  const gstLabel = Number(b.gstPercent) > 0 ? `GST (${Number(b.gstPercent)}%)` : 'GST';
+  const isPaid = String(b.paymentStatus || '').toLowerCase() === 'paid';
+
+  return `
+    <div class="bh-card">
+      <div class="bh-card-top">
+        <div class="bh-card-main-left">
+          <div class="bh-vehicle-thumb">
+            ${renderBookingVehicleSvg(b.vehicleCategory)}
+          </div>
+          <div class="bh-card-info">
+            <div class="bh-title-line">
+              <h3 class="bh-card-title">${escapeHtml(b.customerName || 'Customer')}${companyText} (${singularCat}${modelText})</h3>
+              <span class="bh-status-pill ${statusClass}">${statusLabel}</span>
+              <span class="bh-payment-pill ${isPaid ? 'paid' : 'pending'}" title="Click to toggle Paid / Pending" onclick="toggleBookingPayment('${b.id}')">${escapeHtml(b.paymentStatus || 'Pending')} (${escapeHtml(b.paymentChannel || 'UPI')})</span>
+            </div>
+            <div class="bh-route-line">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="#DC2626" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+              <span>${escapeHtml(b.pickupLocation || 'Pickup')}</span>
+              <span>&#8594;</span>
+              <span>${escapeHtml(b.dropLocation || 'Drop')}</span>
+              <span class="bh-package-pill">${escapeHtml(b.tripPackage || 'Outstation Package')}</span>
+            </div>
+            <div class="bh-meta-line">
+              <span class="bh-meta-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+                <span>Customer Address: <strong>${escapeHtml(b.customerAddress || 'N/A')}</strong></span>
+              </span>
+              <span class="bh-meta-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M3.5 15l6.5-2M20.5 15L14 13"/></svg>
+                <span>Driver: <strong>${escapeHtml(b.driverName || 'Auto Assigned')}${b.driverPhone ? ' (' + escapeHtml(b.driverPhone) + ')' : ''}</strong></span>
+              </span>
+              <span class="bh-meta-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>
+                <span>Vehicle: <strong>${b.vehicleModel ? escapeHtml(b.vehicleModel) + ' - ' : ''}${escapeHtml(b.vehicleNumber || 'N/A')}</strong></span>
+              </span>
             </div>
           </div>
-          <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'blue'}">${b.tripStatus}</span>
         </div>
-        <div class="meta-info-list">
-          <div class="meta-info-item"><span class="icon">&#128205;</span>Customer Address: ${b.customerAddress || 'N/A'}</div>
-          <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Auto Assigned'} ${b.driverPhone ? '(' + b.driverPhone + ')' : ''}</div>
-          <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${b.vehicleModel ? b.vehicleModel + ' - ' : ''}${b.vehicleNumber || 'N/A'}</div>
-          <div class="meta-info-item"><span class="icon">&#128197;</span>Date: ${b.tripDate}${b.pickupTime ? ' • Pickup: ' + formatPickupTime12h(b.pickupTime) : ''}</div>
-        </div>
-        <div class="icy-summary-box">
-          <div>
-            <div class="icy-total-text">Total: ${formatInr(b.totalAmount)}</div>
-            <div class="icy-breakdown-text">Base: ${formatInr(b.baseAmount)} • Toll: ${formatInr(b.tollCharges)} • Parking: ${formatInr(b.parkingCharges || 0)} • GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
-            ${(() => {
-              const expParts = [];
-              if (Number(b.fuelExpense) > 0) expParts.push(`Fuel: ${formatInr(b.fuelExpense)}`);
-              if (Number(b.driverBata) > 0) expParts.push(`Driver Bata: ${formatInr(b.driverBata)}`);
-              if (Number(b.tollExpense) > 0) expParts.push(`Toll Gate: ${formatInr(b.tollExpense)}`);
-              if (Number(b.parkingExpense) > 0) expParts.push(`Parking: ${formatInr(b.parkingExpense)}`);
-              if (Number(b.otherExpense) > 0) expParts.push(`Other: ${formatInr(b.otherExpense)}`);
-              const totalExpVal = getBookingTripExpensesTotal(b);
-              if (totalExpVal <= 0) return '';
-              const partsLabel = expParts.length > 0 ? ` (${expParts.join(' • ')})` : '';
-              return `<div class="icy-breakdown-text" style="color:#B45309; font-weight:700;">Trip Expenses: ${formatInr(totalExpVal)}${partsLabel} • Net Profit: ${formatInr((Number(b.totalAmount) || 0) - totalExpVal - (Number(b.gstAmount) || 0))}</div>`;
-            })()}
+        <div class="bh-card-datetime">
+          <div class="bh-datetime-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>Date: <strong>${displayDate}</strong></span>
           </div>
-          <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
-        </div>
-        <div class="card-actions-row">
-          <button class="btn-blue-filled" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
-          <button class="btn-outlined" onclick="openBookingModal('${b.id}', false)">&#9998; Edit Details</button>
-          ${b.tripStatus !== 'Completed'
-            ? `<button class="btn-green-filled" onclick="setBookingStatus('${b.id}','Completed')">&#10003; Mark Completed</button>`
-            : `<button class="btn-outlined" onclick="openTripExpenseEditor('${b.id}')">&#8645; View in Trip Details &amp; Edit Expenses</button>`}
-          <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
+          <div class="bh-datetime-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>Pickup: <strong>${displayPickup}</strong></span>
+          </div>
         </div>
       </div>
-    `).join('') + `</div>`;
+
+      <div class="bh-metrics-strip">
+        <div class="bh-metric-tile">
+          <div class="bh-metric-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 10l9-6 9 6v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z"/><path d="M7 14h10"/></svg>
+          </div>
+          <div>
+            <div class="bh-metric-label">Base Fare</div>
+            <div class="bh-metric-value">${formatInr(b.baseAmount)}</div>
+          </div>
+        </div>
+
+        <div class="bh-metric-tile">
+          <div class="bh-metric-icon slate">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20V8l4-3v15M20 20V8l-4-3v15M8 10h8M8 14h8"/></svg>
+          </div>
+          <div>
+            <div class="bh-metric-label">Toll</div>
+            <div class="bh-metric-value">${formatInr(b.tollCharges)}</div>
+          </div>
+        </div>
+
+        <div class="bh-metric-tile">
+          <div class="bh-metric-icon slate">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 17V8h4a3 3 0 0 1 0 6H9"/></svg>
+          </div>
+          <div>
+            <div class="bh-metric-label">Parking</div>
+            <div class="bh-metric-value">${formatInr(b.parkingCharges || 0)}</div>
+          </div>
+        </div>
+
+        <div class="bh-metric-tile">
+          <div class="bh-metric-icon slate">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 4h16v16l-3-2-2 2-3-2-3 2-2-2-3 2V4z"/><path d="M9 10h6M9 14h4"/></svg>
+          </div>
+          <div>
+            <div class="bh-metric-label">${gstLabel}</div>
+            <div class="bh-metric-value">${formatInr(b.gstAmount)}</div>
+          </div>
+        </div>
+
+        <div class="bh-metric-tile expenses" onclick="openTripExpenseEditor('${b.id}')" title="Click to edit trip expenses">
+          <div class="bh-metric-icon red">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5V3z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+          </div>
+          <div>
+            <div class="bh-metric-label">Trip Expenses</div>
+            <div class="bh-metric-value">${formatInr(totalExpVal)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bh-actions-row">
+        <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span>Download Invoice PDF</span>
+        </button>
+        <button type="button" class="bh-btn-outline" onclick="openBookingModal('${b.id}', false)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span>Edit Details</span>
+        </button>
+        <button type="button" class="bh-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>View Trip Details</span>
+        </button>
+        <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${b.id}')">
+          <span style="font-weight:800;">&#8377;</span>
+          <span>Edit Expenses</span>
+        </button>
+        <button type="button" class="bh-btn-delete" onclick="deleteBooking('${b.id}')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBookingHistoryCardsHtml(baseList) {
+  const activeStatus = state.bookingHistoryStatus || 'ALL';
+  const filtered = activeStatus === 'ALL'
+    ? baseList
+    : baseList.filter(b => getBookingHistoryBucket(b) === activeStatus);
+
+  if (state.bookings.length === 0) {
+    return `<div class="crm-white-card" style="text-align:center; padding:26px;">No saved bookings yet. Click <strong>+ New Booking</strong> at the top right to open the Cab Booking Form.</div>`;
+  }
+  if (filtered.length === 0) {
+    return `<div class="crm-white-card" style="text-align:center; padding:26px;">No bookings match your selected status, search, or date filters. <button type="button" class="btn-outlined" style="margin-left:8px;" onclick="resetBookingHistoryFilters()">Reset Filters</button></div>`;
+  }
+  return filtered.map(renderBookingHistoryCardHtml).join('');
+}
+
+function updateBookingHistoryResultsOnly() {
+  const baseList = getBookingsMatchingSearchAndDate();
+  const tabsEl = document.getElementById('booking-history-tabs-anchor');
+  const cardsEl = document.getElementById('booking-history-cards-anchor');
+  if (tabsEl) tabsEl.innerHTML = renderBookingHistoryTabsHtml(baseList);
+  if (cardsEl) cardsEl.innerHTML = renderBookingHistoryCardsHtml(baseList);
+}
+
+function onBookingHistorySearchInput(value) {
+  state.bookingHistorySearch = value;
+  updateBookingHistoryResultsOnly();
+}
+
+function setBookingHistoryStatus(status) {
+  state.bookingHistoryStatus = status;
+  state.bookingHistoryDateMenuOpen = false;
+  renderApp();
+}
+
+function toggleBookingHistoryFilters() {
+  state.bookingHistoryFiltersOpen = !state.bookingHistoryFiltersOpen;
+  state.bookingHistoryDateMenuOpen = false;
+  renderApp();
+}
+
+function setBookingHistoryVehicleFilter(value) {
+  state.bookingHistoryVehicleFilter = value || 'ALL';
+  renderApp();
+}
+
+function setBookingHistoryPaymentFilter(value) {
+  state.bookingHistoryPaymentFilter = value || 'ALL';
+  renderApp();
+}
+
+function toggleBookingHistoryDateMenu() {
+  state.bookingHistoryDateMenuOpen = !state.bookingHistoryDateMenuOpen;
+  renderApp();
+}
+
+function setBookingHistoryDatePreset(preset) {
+  state.bookingHistoryDatePreset = preset;
+  if (preset !== 'CUSTOM') {
+    state.bookingHistoryDateMenuOpen = false;
+  }
+  renderApp();
+}
+
+function applyBookingHistoryCustomDates() {
+  const fromEl = document.getElementById('bh-custom-from');
+  const toEl = document.getElementById('bh-custom-to');
+  state.bookingHistoryFromDate = fromEl ? fromEl.value : '';
+  state.bookingHistoryToDate = toEl ? toEl.value : '';
+  state.bookingHistoryDatePreset = 'CUSTOM';
+  state.bookingHistoryDateMenuOpen = false;
+  renderApp();
+}
+
+function resetBookingHistoryFilters() {
+  state.bookingHistorySearch = '';
+  state.bookingHistoryStatus = 'ALL';
+  state.bookingHistoryDatePreset = 'ALL';
+  state.bookingHistoryFromDate = '';
+  state.bookingHistoryToDate = '';
+  state.bookingHistoryVehicleFilter = 'ALL';
+  state.bookingHistoryPaymentFilter = 'ALL';
+  state.bookingHistoryDateMenuOpen = false;
+  renderApp();
+}
+
+function openBookingTripDetailsModal(bookingId) {
+  const b = state.bookings.find(item => item.id === bookingId);
+  if (!b) return;
+  const totalExpVal = getBookingTripExpensesTotal(b);
+  const netProfit = (Number(b.totalAmount) || 0) - totalExpVal - (Number(b.gstAmount) || 0);
+  const invNo = buildInvoiceNumber(b);
+  const displayDate = isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '—';
+  const displayPickup = b.pickupTime ? formatPickupTime12h(b.pickupTime) : '12:00 AM';
+
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div style="font-size:18px; font-weight:800;">Trip Details &amp; Financial Summary</div>
+        <div style="font-size:12px; opacity:0.9;">${escapeHtml(invNo)} • ${escapeHtml(b.customerName || 'Customer')}</div>
+      </div>
+      <button type="button" class="back-white-btn" onclick="closeModal()" title="Close">&#10005;</button>
+    </div>
+    <div style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+      <div class="icy-summary-box" style="margin:0;">
+        <div>
+          <div class="icy-total-text">Route: ${escapeHtml(b.pickupLocation || 'Pickup')} &#8594; ${escapeHtml(b.dropLocation || 'Drop')}</div>
+          <div class="icy-breakdown-text">${escapeHtml(b.tripPackage || 'Outstation Package')}${b.distanceKm ? ` • ${b.distanceKm} km` : ''} • Date: ${escapeHtml(displayDate)} • Pickup: ${escapeHtml(displayPickup)}</div>
+        </div>
+        <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'blue'}">${escapeHtml(b.tripStatus || 'Ongoing')}</span>
+      </div>
+
+      <div class="meta-info-list" style="margin:0;">
+        <div class="meta-info-item"><span class="icon">&#128100;</span>Customer: ${escapeHtml(b.customerName || 'N/A')} (${escapeHtml(b.customerPhone || 'N/A')})</div>
+        <div class="meta-info-item"><span class="icon">&#128205;</span>Address: ${escapeHtml(b.customerAddress || 'N/A')}</div>
+        <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${escapeHtml(b.vehicleCategory || '')}${b.vehicleModel ? ' • ' + escapeHtml(b.vehicleModel) : ''} (${escapeHtml(b.vehicleNumber || 'N/A')})</div>
+        <div class="meta-info-item"><span class="icon">&#129706;</span>Driver: ${escapeHtml(b.driverName || 'Auto Assigned')}${b.driverPhone ? ' (' + escapeHtml(b.driverPhone) + ')' : ''}</div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;">
+        <div class="bh-metric-tile"><div><div class="bh-metric-label">Base Fare</div><div class="bh-metric-value">${formatInr(b.baseAmount)}</div></div></div>
+        <div class="bh-metric-tile"><div><div class="bh-metric-label">Toll + Parking</div><div class="bh-metric-value">${formatInr((Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0))}</div></div></div>
+        <div class="bh-metric-tile"><div><div class="bh-metric-label">Total Billed (incl. GST)</div><div class="bh-metric-value">${formatInr(b.totalAmount)}</div></div></div>
+        <div class="bh-metric-tile expenses"><div><div class="bh-metric-label">Trip Expenses</div><div class="bh-metric-value">${formatInr(totalExpVal)}</div></div></div>
+        <div class="bh-metric-tile" style="background:#F0FDF4; border:1px solid #BBF7D0;"><div><div class="bh-metric-label" style="color:#15803D;">Net Profit</div><div class="bh-metric-value" style="color:#15803D;">${formatInr(netProfit)}</div></div></div>
+      </div>
+
+      <div class="icy-breakdown-text" style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:10px 12px;">
+        Expense Breakdown: Fuel ${formatInr(b.fuelExpense || 0)} • Driver Bata ${formatInr(b.driverBata || 0)} • Toll Gate ${formatInr(b.tollExpense || 0)} • Parking ${formatInr(b.parkingExpense || 0)} • Other ${formatInr(b.otherExpense || 0)}
+        ${b.expenseNotes ? `<br/>Notes: ${escapeHtml(b.expenseNotes)}` : ''}
+      </div>
+
+      <div class="card-actions-row" style="justify-content:flex-end;">
+        ${b.tripStatus !== 'Completed'
+          ? `<button type="button" class="btn-green-filled" onclick="closeModal(); setBookingStatus('${b.id}','Completed');">&#10003; Mark Completed</button>`
+          : ''}
+        <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${b.id}')">&#8377; Edit Trip Expenses</button>
+        <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
+      </div>
+    </div>
+  `);
+}
+
+function renderBookingHistorySection() {
+  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
+  const inlineForm = state.isFormOpen ? buildBookingFormFieldsHtml(editingObj, false, 'bk') : '';
+  const baseList = getBookingsMatchingSearchAndDate();
+  const dateRange = getBookingHistoryDateRange();
+  const datePreset = state.bookingHistoryDatePreset || 'ALL';
+  const hasExtraFilters =
+    (state.bookingHistoryVehicleFilter && state.bookingHistoryVehicleFilter !== 'ALL') ||
+    (state.bookingHistoryPaymentFilter && state.bookingHistoryPaymentFilter !== 'ALL');
+
+  const header = `
+    <div class="bh-hero-bar">
+      <div class="bh-hero-left">
+        <button type="button" class="back-white-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+        <div class="bh-hero-icon-tile" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </div>
+        <div>
+          <h2 class="bh-hero-title">Booking History</h2>
+          <div class="bh-hero-breadcrumb">Home &rsaquo; Bookings &rsaquo; Booking History</div>
+        </div>
+      </div>
+
+      <div class="bh-hero-controls">
+        <div class="bh-search-wrap">
+          <span class="bh-search-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          </span>
+          <input
+            id="bh-search-input"
+            type="search"
+            class="bh-search-input"
+            placeholder="Search by Customer, Booking ID, Vehicle, Route..."
+            value="${escapeHtml(state.bookingHistorySearch || '')}"
+            oninput="onBookingHistorySearchInput(this.value)"
+          />
+        </div>
+        <button
+          type="button"
+          class="bh-filter-square-btn ${state.bookingHistoryFiltersOpen || hasExtraFilters ? 'active' : ''}"
+          title="Filter by Vehicle or Payment Status"
+          onclick="toggleBookingHistoryFilters()"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        </button>
+        <button type="button" class="bh-new-booking-btn" onclick="openBookingModal(null, false)">
+          <span>&#43;</span>
+          <span>New Booking</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="bh-filter-panel">
+      <div class="bh-filter-bar-row">
+        <div id="booking-history-tabs-anchor" class="bh-tabs-group">
+          ${renderBookingHistoryTabsHtml(baseList)}
+        </div>
+
+        <div class="bh-date-dropdown-wrap">
+          <button type="button" class="bh-date-btn" onclick="toggleBookingHistoryDateMenu()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.1"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>${escapeHtml(dateRange.label)}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          ${state.bookingHistoryDateMenuOpen ? `
+            <div class="bh-date-popover">
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'ALL' ? 'active' : ''}" onclick="setBookingHistoryDatePreset('ALL')">All Dates</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'THIS_MONTH' ? 'active' : ''}" onclick="setBookingHistoryDatePreset('THIS_MONTH')">This Month</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'LAST_15' ? 'active' : ''}" onclick="setBookingHistoryDatePreset('LAST_15')">Last 15 Days</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'CUSTOM' ? 'active' : ''}" onclick="setBookingHistoryDatePreset('CUSTOM')">Custom Range</button>
+
+              ${datePreset === 'CUSTOM' ? `
+                <div class="bh-date-custom-grid">
+                  <div>
+                    <label for="bh-custom-from">From</label>
+                    <input id="bh-custom-from" type="date" value="${escapeHtml(state.bookingHistoryFromDate || '')}" />
+                  </div>
+                  <div>
+                    <label for="bh-custom-to">To</label>
+                    <input id="bh-custom-to" type="date" value="${escapeHtml(state.bookingHistoryToDate || '')}" />
+                  </div>
+                  <button type="button" class="bh-btn-primary" style="grid-column:1 / -1; justify-content:center;" onclick="applyBookingHistoryCustomDates()">Apply Range</button>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      </div>
+
+      ${state.bookingHistoryFiltersOpen ? `
+        <div class="bh-extra-filters-row">
+          <select class="bh-extra-select" onchange="setBookingHistoryVehicleFilter(this.value)" aria-label="Filter by vehicle category">
+            <option value="ALL" ${(state.bookingHistoryVehicleFilter || 'ALL') === 'ALL' ? 'selected' : ''}>All Vehicle Categories</option>
+            <option value="Sedans" ${state.bookingHistoryVehicleFilter === 'Sedans' ? 'selected' : ''}>Sedans</option>
+            <option value="Compact SUVs" ${state.bookingHistoryVehicleFilter === 'Compact SUVs' ? 'selected' : ''}>Compact SUVs</option>
+            <option value="SUVs" ${state.bookingHistoryVehicleFilter === 'SUVs' ? 'selected' : ''}>SUVs</option>
+            <option value="Tourist Travellers" ${state.bookingHistoryVehicleFilter === 'Tourist Travellers' ? 'selected' : ''}>Tourist Travellers</option>
+          </select>
+          <select class="bh-extra-select" onchange="setBookingHistoryPaymentFilter(this.value)" aria-label="Filter by payment status">
+            <option value="ALL" ${(state.bookingHistoryPaymentFilter || 'ALL') === 'ALL' ? 'selected' : ''}>All Payment Status</option>
+            <option value="Paid" ${state.bookingHistoryPaymentFilter === 'Paid' ? 'selected' : ''}>Paid</option>
+            <option value="Pending" ${state.bookingHistoryPaymentFilter === 'Pending' ? 'selected' : ''}>Pending</option>
+          </select>
+          ${hasExtraFilters || state.bookingHistorySearch || datePreset !== 'ALL' || state.bookingHistoryStatus !== 'ALL' ? `
+            <button type="button" class="bh-btn-outline" style="height:34px;" onclick="resetBookingHistoryFilters()">Reset Filters</button>
+          ` : ''}
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  const historyList = `<div id="booking-history-cards-anchor">${renderBookingHistoryCardsHtml(baseList)}</div>`;
   return header + inlineForm + historyList;
 }
 
