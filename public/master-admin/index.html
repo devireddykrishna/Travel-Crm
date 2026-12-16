@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Travel CRM SaaS — Master Admin Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ======================================================================
+       MASTER ADMIN AUTHENTICATION (SPLIT-SCREEN SCENIC HERO + MIDNIGHT NAVY)
+       ====================================================================== -->
+  <div id="auth-shell" class="ma-auth-split">
+    <!-- Left Scenic Highway Hero Panel -->
+    <section class="ma-hero-panel" aria-label="Travel CRM Platform Overview">
+      <div class="ma-hero-overlay" aria-hidden="true"></div>
+      <div class="ma-hero-content">
+        <h1 class="ma-hero-title">
+          Travel Business<br />
+          CRM for Faster Growth
+        </h1>
+        <div class="ma-hero-accent-bar" aria-hidden="true"></div>
+        <div class="ma-hero-features" aria-label="Key Platform Capabilities">
+          <span>Manage Bookings</span>
+          <span class="ma-feature-dot" aria-hidden="true">&bull;</span>
+          <span>Customers</span>
+          <span class="ma-feature-dot" aria-hidden="true">&bull;</span>
+          <span>Fleet</span>
+          <span class="ma-feature-dot" aria-hidden="true">&bull;</span>
+          <span>Finance</span>
+          <span class="ma-feature-dot" aria-hidden="true">&bull;</span>
+          <span>Reports</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Curved Midnight-Navy Login Panel -->
+    <section class="ma-form-panel" aria-label="Master Admin Sign In">
+      <!-- Smooth Convex Left Curve Divider (Desktop) -->
+      <svg class="ma-curve-divider" viewBox="0 0 64 1000" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="maCurveGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#071C40" />
+            <stop offset="55%" stop-color="#061736" />
+            <stop offset="100%" stop-color="#031026" />
+          </linearGradient>
+        </defs>
+        <path d="M64,0 C20,165 2,330 12,520 C22,710 8,870 0,1000 L64,1000 Z" fill="url(#maCurveGrad)" />
+      </svg>
+
+      <!-- Decorative Luminous Blue Bottom Waves -->
+      <div class="ma-bottom-waves" aria-hidden="true">
+        <svg viewBox="0 0 560 150" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="maWaveBack" x1="0" y1="0" x2="1" y2="0.4">
+              <stop offset="0%" stop-color="#0A3A96" stop-opacity="0.35" />
+              <stop offset="55%" stop-color="#1766E8" stop-opacity="0.55" />
+              <stop offset="100%" stop-color="#0D49B8" stop-opacity="0.42" />
+            </linearGradient>
+            <linearGradient id="maWaveFront" x1="0" y1="0.2" x2="1" y2="0.8">
+              <stop offset="0%" stop-color="#1B7BFF" stop-opacity="0.48" />
+              <stop offset="50%" stop-color="#0C47B5" stop-opacity="0.62" />
+              <stop offset="100%" stop-color="#1A84FF" stop-opacity="0.45" />
+            </linearGradient>
+          </defs>
+          <path d="M0,112 C95,62 190,118 310,82 C415,50 495,22 560,36 L560,150 L0,150 Z" fill="url(#maWaveBack)" />
+          <path d="M0,126 C115,92 215,134 345,98 C445,70 510,58 560,74 L560,150 L0,150 Z" fill="url(#maWaveFront)" />
+        </svg>
+      </div>
+
+      <div class="ma-form-inner">
+        <!-- Brand Lockup -->
+        <div class="ma-brand-lockup">
+          <svg class="ma-brand-car-svg" viewBox="0 0 88 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- Sweeping Gold Arch -->
+            <path d="M12 27C21 10 47 4 78 9C66 11 45 12 24 23C18 26 15 28 12 27Z" fill="url(#maGoldArc)" />
+            <defs>
+              <linearGradient id="maGoldArc" x1="12" y1="24" x2="78" y2="9" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FF9D00" />
+                <stop offset="0.55" stop-color="#FFC42E" />
+                <stop offset="1" stop-color="#FF9900" />
+              </linearGradient>
+            </defs>
+            <!-- Car Cabin Roof & Windows -->
+            <path d="M24 28L32 17.5C34 15.2 37 14 40.5 14H58.5C62.2 14 65.5 15.8 67.5 19L73 28H24Z" fill="#1A7BFF" />
+            <path d="M27.5 27L33.5 19C35 17.2 37.3 16.3 39.8 16.3H53.5L56 27H27.5Z" fill="#0B3B8C" />
+            <path d="M56.5 16.3H59.5C61.8 16.3 63.8 17.4 65.2 19.3L69.8 27H58.8L56.5 16.3Z" fill="#0F4DB8" />
+            <!-- White Car Body -->
+            <path d="M13 38.5C13 34 15.5 30.2 19.5 28.8L25 27H72C75.5 27 78 29.6 78 33.2V39.5C78 41.8 76.2 43.5 74 43.5H17C14.8 43.5 13 41.8 13 38.5Z" fill="#FFFFFF" />
+            <!-- Front Grille & Headlights -->
+            <rect x="19" y="34" width="16" height="4.2" rx="2.1" fill="#0A2352" />
+            <ellipse cx="16.5" cy="35.2" rx="2.6" ry="1.8" fill="#8CD8FF" />
+            <ellipse cx="38.5" cy="35.2" rx="3" ry="1.8" fill="#8CD8FF" />
+            <!-- Wheels -->
+            <circle cx="24" cy="44" r="6.2" fill="#07193B" stroke="#FFFFFF" stroke-width="2.2" />
+            <circle cx="24" cy="44" r="2.2" fill="#8CD8FF" />
+            <circle cx="65" cy="44" r="6.2" fill="#07193B" stroke="#FFFFFF" stroke-width="2.2" />
+            <circle cx="65" cy="44" r="2.2" fill="#8CD8FF" />
+          </svg>
+          <div class="ma-brand-text">
+            <div class="ma-brand-name">
+              <span class="ma-brand-travel">Travel</span><span class="ma-brand-crm">CRM</span>
+            </div>
+            <div class="ma-brand-sub">SaaS Platform</div>
+          </div>
+        </div>
+
+        <!-- Gold-Bordered Master Admin Crown Pill -->
+        <div class="ma-role-pill-wrap">
+          <div class="ma-role-pill">
+            <svg class="ma-crown-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M3 17.5L4.5 7.5L9.2 11.2L12 5.5L14.8 11.2L19.5 7.5L21 17.5H3Z" fill="#F5C438" stroke="#F5C438" stroke-width="1.2" stroke-linejoin="round" />
+              <rect x="4" y="19" width="16" height="2" rx="1" fill="#F5C438" />
+            </svg>
+            <span>Master Admin</span>
+          </div>
+        </div>
+
+        <!-- Auth Header -->
+        <div class="ma-auth-header">
+          <div id="auth-mode-badge" class="ma-mode-badge" style="display:none;"></div>
+          <h2 id="auth-heading" class="ma-auth-heading">Admin Login</h2>
+          <p id="auth-subtitle" class="ma-auth-subtitle" style="display:none;"></p>
+        </div>
+
+        <div id="auth-error" class="ma-alert error" style="display:none;" role="alert"></div>
+        <div id="auth-info" class="ma-alert info" style="display:none;"></div>
+
+        <!-- Login / First-Run Setup Form -->
+        <form id="master-auth-form" class="ma-auth-form" autocomplete="off">
+          <div id="setup-name-group" class="ma-field-group" style="display:none;">
+            <label class="sr-only" for="auth-name">Super Admin Full Name</label>
+            <div class="ma-input-box">
+              <svg class="ma-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <input type="text" id="auth-name" placeholder="Super Admin Full Name" maxlength="100" />
+            </div>
+          </div>
+
+          <div class="ma-field-group">
+            <label class="sr-only" for="auth-email">Email Address</label>
+            <div class="ma-input-box">
+              <svg class="ma-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                <path d="M3.5 6.5L12 13L20.5 6.5" />
+              </svg>
+              <input type="email" id="auth-email" placeholder="Email Address" required autocomplete="username" />
+            </div>
+          </div>
+
+          <div class="ma-field-group">
+            <label class="sr-only" for="auth-password">Password</label>
+            <div class="ma-input-box">
+              <svg class="ma-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10.5" width="16" height="10" rx="2.2" />
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+              </svg>
+              <input type="password" id="auth-password" placeholder="Password" required autocomplete="current-password" />
+              <button type="button" id="toggle-auth-password-btn" class="ma-eye-btn" aria-label="Show password" aria-pressed="false">
+                <svg class="ma-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="2" y1="2" x2="22" y2="22" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="setup-confirm-group" class="ma-field-group" style="display:none;">
+            <label class="sr-only" for="auth-confirm-password">Confirm Password</label>
+            <div class="ma-input-box">
+              <svg class="ma-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10.5" width="16" height="10" rx="2.2" />
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+              </svg>
+              <input type="password" id="auth-confirm-password" placeholder="Confirm Password" autocomplete="new-password" />
+              <button type="button" id="toggle-auth-confirm-btn" class="ma-eye-btn" aria-label="Show confirm password" aria-pressed="false">
+                <svg class="ma-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="2" y1="2" x2="22" y2="22" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="ma-options-row" class="ma-options-row">
+            <label class="ma-remember-label" for="ma-remember-me">
+              <input type="checkbox" id="ma-remember-me" class="ma-remember-checkbox" checked />
+              <span class="ma-checkbox-box" aria-hidden="true">
+                <svg viewBox="0 0 14 14" fill="none">
+                  <path d="M3 7.2L5.8 10L11.2 4" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span>Remember me</span>
+            </label>
+            <button type="button" id="ma-forgot-password-btn" class="ma-forgot-link">Forgot password?</button>
+          </div>
+
+          <button type="submit" id="auth-submit-btn" class="ma-submit-btn">
+            <svg class="ma-submit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" y1="12" x2="3" y2="12" />
+            </svg>
+            <span id="auth-submit-label">Sign in</span>
+          </button>
+        </form>
+
+        <!-- Bottom Security Footer -->
+        <div class="ma-security-footer">
+          <svg class="ma-shield-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.5L4.5 5.8v5.7c0 4.9 3.2 9.4 7.5 10.5 4.3-1.1 7.5-5.6 7.5-10.5V5.8L12 2.5z" />
+            <path d="M8.8 12.2l2.2 2.2 4.4-4.6" />
+          </svg>
+          <span>Secure Login</span>
+          <span class="ma-sec-sep" aria-hidden="true">|</span>
+          <span>Encrypted &amp; Safe</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================================
+       MASTER ADMIN APPLICATION SHELL (DARK NAVY SIDEBAR + MAIN WORKSPACE)
+       ====================================================================== -->
+  <div id="app-shell" class="app-shell" style="display:none;">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Master Admin Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo-tile" aria-hidden="true">&#9992;</div>
+        <div>
+          <div class="sidebar-brand-title">Travel CRM SaaS</div>
+          <div class="sidebar-brand-sub">Master Admin</div>
+        </div>
+        <button type="button" id="close-sidebar-btn" class="mobile-close-btn" aria-label="Close Menu">&#10005;</button>
+      </div>
+
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <a href="../travel-crm-website/index.html" target="_blank" rel="noopener" class="sidebar-ext-link">
+          &#127760; Open Tenant Travel CRM
+        </a>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open Menu">&#9776;</button>
+          <div class="topbar-crown" aria-hidden="true">&#128081;</div>
+          <div>
+            <h1 id="page-title" class="topbar-title">Master Admin Dashboard</h1>
+            <p id="page-subtitle" class="topbar-subtitle">Manage companies, subscriptions, users and the entire Travel CRM platform</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="topbar-notif-btn" class="icon-circle-btn" title="Notifications">
+            <span>&#128276;</span>
+            <span id="notif-dot" class="notif-dot"></span>
+          </button>
+
+          <div class="admin-profile-pill">
+            <div class="admin-avatar" id="topbar-avatar">S</div>
+            <div class="admin-meta">
+              <div id="topbar-admin-name" class="admin-name">Super Admin</div>
+              <div id="topbar-admin-email" class="admin-email">admin@travelcrm.com</div>
+            </div>
+            <button type="button" id="logout-btn" class="btn-ghost-sm" title="Sign Out">Sign Out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div id="global-error" class="inline-alert error" style="display:none;" role="alert"></div>
+        <div id="module-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modal-backdrop" class="modal-backdrop" style="display:none;">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Action</h2>
+        <button type="button" id="modal-close-btn" class="modal-close-btn" aria-label="Close">&#10005;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="./local-engine.js"></script>
+  <script src="./api.js"></script>
+  <script src="./components.js"></script>
+  <script src="./modals.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
