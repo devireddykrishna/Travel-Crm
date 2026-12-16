@@ -141,7 +141,9 @@ let state = {
   authProvider: 'email',
   selectedSection: 'DASHBOARD',
   selectedInflowCategory: 'All Inflows',
-  selectedVehicleTab: 0, // 0 = Vehicles & Documents, 1 = Vehicle Maintenance
+  selectedVehicleTab: 0, // 0 = Vehicle Maintenance, 1 = Vehicle Documents
+  selectedVehicleId: null,
+  editingMaintenanceRecordId: null,
   selectedGstFilterTab: 'ALL', // 'ALL', '0', '5', '12', '18'
   selectedPaymentFilter: 'ALL', // 'ALL', 'Paid', 'Pending', or category name
   activeFormGstRate: 5,
@@ -1142,9 +1144,10 @@ function buildPdfBytesFromJpegDataUrl(jpegDataUrl, imgWidthPx, imgHeightPx) {
   return pdfBuffer;
 }
 
-function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
+function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages = null) {
   const temp = document.createElement('div');
   temp.innerHTML = innerBodyHtml;
+  const imgMap = preloadedImages instanceof Map ? preloadedImages : new Map();
 
   const W = 1240;
   const H = 1754;
@@ -1294,11 +1297,12 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
   }
 
   // 3. Main Particulars / Form Data Table (.ati-table)
+  const hasDriverDocsSection = Boolean(temp.querySelector('.ati-driver-docs-section'));
   const tableEl = temp.querySelector('.ati-table');
   if (tableEl) {
     const ths = Array.from(tableEl.querySelectorAll('thead th')).map(th => th.textContent.trim());
     const trs = Array.from(tableEl.querySelectorAll('tbody tr'));
-    const thH = 48;
+    const thH = hasDriverDocsSection ? 42 : 48;
 
     drawRoundedRectPath(ctx, padX, curY, contentW, thH, 10);
     ctx.fillStyle = '#1D63B8';
@@ -1316,14 +1320,14 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
 
     ths.forEach((t, idx) => {
       ctx.textAlign = idx === colCount - 1 ? 'right' : 'left';
-      ctx.fillText(t, colPositions[idx], curY + 30);
+      ctx.fillText(t, colPositions[idx], curY + (hasDriverDocsSection ? 27 : 30));
     });
     curY += thH;
 
     trs.slice(0, 16).forEach((tr, rowIdx) => {
       const tds = Array.from(tr.querySelectorAll('td'));
       const hasSub = tr.querySelector('.ati-desc-sub') !== null;
-      const rowH = hasSub ? 66 : 50;
+      const rowH = hasDriverDocsSection ? (hasSub ? 56 : 42) : (hasSub ? 66 : 50);
 
       ctx.fillStyle = rowIdx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
       ctx.fillRect(padX, curY, contentW, rowH);
@@ -1340,22 +1344,128 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
 
         if (mainDesc) {
           ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 18px sans-serif';
-          ctx.fillText(mainDesc.textContent.trim().slice(0, 56), xPos, curY + (subDesc ? 26 : 32));
+          ctx.font = hasDriverDocsSection ? 'bold 16px sans-serif' : 'bold 18px sans-serif';
+          ctx.fillText(mainDesc.textContent.trim().slice(0, 56), xPos, curY + (subDesc ? 23 : (hasDriverDocsSection ? 27 : 32)));
           if (subDesc) {
             ctx.fillStyle = '#64748B';
-            ctx.font = 'bold 15px sans-serif';
-            ctx.fillText(subDesc.textContent.trim().slice(0, 68), xPos, curY + 50);
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText(subDesc.textContent.trim().slice(0, 68), xPos, curY + 44);
           }
         } else {
           ctx.fillStyle = isLast ? '#0F172A' : '#334155';
-          ctx.font = 'bold 18px sans-serif';
-          ctx.fillText(td.textContent.trim().slice(0, 55), xPos, curY + 32);
+          ctx.font = hasDriverDocsSection ? 'bold 16px sans-serif' : 'bold 18px sans-serif';
+          ctx.fillText(td.textContent.trim().slice(0, 62), xPos, curY + (hasDriverDocsSection ? 27 : 32));
         }
       });
       curY += rowH;
     });
-    curY += 26;
+    curY += hasDriverDocsSection ? 20 : 26;
+  }
+
+  // 3B. Driver Documents Visual Section (.ati-driver-docs-section)
+  const driverDocsSection = temp.querySelector('.ati-driver-docs-section');
+  if (driverDocsSection) {
+    const docCards = Array.from(driverDocsSection.querySelectorAll('.ati-driver-doc-card'));
+    const secTitle = (driverDocsSection.querySelector('.ati-driver-docs-title')?.textContent || 'UPLOADED DRIVER DOCUMENTS').trim();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1D63B8';
+    ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(secTitle, padX, curY + 18);
+    curY += 32;
+
+    if (docCards.length > 0) {
+      const cols = 2;
+      const gapX = 20;
+      const gapY = 18;
+      const cardW = (contentW - gapX) / cols;
+      const rowCount = Math.ceil(Math.min(docCards.length, 4) / cols);
+      const availH = Math.max(260, H - curY - 46);
+      const cardH = Math.min(350, Math.floor((availH - gapY * Math.max(0, rowCount - 1)) / Math.max(1, rowCount)));
+
+      docCards.slice(0, 4).forEach((card, idx) => {
+        const colIdx = idx % cols;
+        const rowIdx = Math.floor(idx / cols);
+        const cx = padX + colIdx * (cardW + gapX);
+        const cy = curY + rowIdx * (cardH + gapY);
+
+        drawRoundedRectPath(ctx, cx, cy, cardW, cardH, 14);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.stroke();
+
+        const cardTitle = (card.getAttribute('data-doc-title') || card.querySelector('.ati-driver-doc-card-head span')?.textContent || 'Document').trim();
+        const cardStatus = (card.getAttribute('data-doc-status') || card.querySelector('.ati-driver-doc-status')?.textContent || 'Uploaded').trim();
+        const cardFile = (card.getAttribute('data-doc-file') || '').trim();
+        const cardSub = (card.getAttribute('data-doc-sub') || '').trim();
+        const isUploaded = /uploaded/i.test(cardStatus);
+
+        // Card header title
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillText(cardTitle.slice(0, 28), cx + 16, cy + 30);
+
+        // Status pill
+        ctx.font = 'bold 13px sans-serif';
+        const pillText = isUploaded ? 'UPLOADED' : 'PENDING';
+        const pillW = ctx.measureText(pillText).width + 24;
+        drawRoundedRectPath(ctx, cx + cardW - pillW - 14, cy + 12, pillW, 26, 13);
+        ctx.fillStyle = isUploaded ? '#DCFCE7' : '#FEF3C7';
+        ctx.fill();
+        ctx.fillStyle = isUploaded ? '#15803D' : '#B45309';
+        ctx.textAlign = 'center';
+        ctx.fillText(pillText, cx + cardW - pillW / 2 - 14, cy + 30);
+
+        // Inner preview area
+        const innerX = cx + 14;
+        const innerY = cy + 48;
+        const innerW = cardW - 28;
+        const innerH = Math.max(90, cardH - 86);
+        drawRoundedRectPath(ctx, innerX, innerY, innerW, innerH, 10);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const imgEl = card.querySelector('img');
+        const imgSrc = imgEl ? imgEl.getAttribute('src') : '';
+        const loadedImg = imgSrc ? imgMap.get(imgSrc) : null;
+
+        if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
+          const padImg = 6;
+          const boxW = innerW - padImg * 2;
+          const boxH = innerH - padImg * 2;
+          const scale = Math.min(boxW / loadedImg.naturalWidth, boxH / loadedImg.naturalHeight);
+          const drawW = loadedImg.naturalWidth * scale;
+          const drawH = loadedImg.naturalHeight * scale;
+          const drawX = innerX + padImg + (boxW - drawW) / 2;
+          const drawY = innerY + padImg + (boxH - drawH) / 2;
+          ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
+        } else {
+          // Stylized document summary card inside PDF preview
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isUploaded ? '#1D63B8' : '#94A3B8';
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText(isUploaded ? 'VERIFIED DOCUMENT ON FILE' : 'NOT UPLOADED YET', innerX + innerW / 2, innerY + innerH * 0.42);
+          ctx.fillStyle = '#334155';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.fillText((cardSub || cardTitle).slice(0, 42), innerX + innerW / 2, innerY + innerH * 0.62);
+        }
+
+        // Bottom caption
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 13px sans-serif';
+        const footerNote = cardFile ? `File: ${cardFile}` : (cardSub || 'Awaiting document upload');
+        ctx.fillText(footerNote.slice(0, 52), cx + 16, cy + cardH - 14);
+      });
+
+      curY += rowCount * (cardH + gapY) + 12;
+    }
   }
 
   // 4. Bottom Summary Section (Words Box on Left, SubTotal/GST/GrandTotal on Right)
@@ -1518,10 +1628,32 @@ function recordGeneratedStorageFile(entry) {
   syncSavedDataToMasterAdmin();
 }
 
-function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml, options = {}) {
+function preloadImagesFromSheetHtml(innerBodyHtml) {
+  const temp = document.createElement('div');
+  temp.innerHTML = innerBodyHtml || '';
+  const srcs = Array.from(temp.querySelectorAll('img'))
+    .map(el => el.getAttribute('src'))
+    .filter(Boolean);
+  const uniqueSrcs = Array.from(new Set(srcs));
+  const map = new Map();
+  if (uniqueSrcs.length === 0) return Promise.resolve(map);
+
+  return Promise.all(uniqueSrcs.map(src => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      map.set(src, img);
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = src;
+  }))).then(() => map);
+}
+
+async function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml, options = {}) {
   const cleanName = String(fileName || docTitle || 'CRM_Document').replace(/\.(html|pdf)$/i, '');
   const pdfFileName = `${cleanName}.pdf`;
-  const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml);
+  const preloadedImages = await preloadImagesFromSheetHtml(innerBodyHtml);
+  const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages);
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.95);
   const pdfBytes = buildPdfBytesFromJpegDataUrl(jpegDataUrl, canvas.width, canvas.height);
 
@@ -5971,74 +6103,138 @@ function selectDefaultGstRateFromGstPage(rate) {
 }
 
 function renderGstTaxSection() {
-  const header = renderModuleHeader('GST Tax Details', 'Download GST Details PDF', 'downloadGstStatementDoc()');
   const taxable = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
   const totalRevenue = taxable.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const totalGst = taxable.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
   const cgst = Math.round(totalGst / 2);
   const sgst = totalGst - cgst;
+  const slabPct = Number(state.settings.defaultGstPercent) || 5;
+  const halfPct = Number((slabPct / 2).toFixed(2));
 
-  const rowsHtml = taxable.length === 0
-    ? `<div style="padding:18px; text-align:center; color:var(--text-secondary);">No GST records found yet. Save a booking to view GST tax details.</div>`
-    : taxable.map(b => {
+  const tableRowsHtml = taxable.length === 0
+    ? `<tr><td colspan="7" style="text-align:center; padding:28px 16px; color:#64748B;">No GST records found yet. Save a booking to view GST tax details.</td></tr>`
+    : taxable.map((b, idx) => {
         const bGst = Number(b.gstAmount) || 0;
         const bCgst = Math.round(bGst / 2);
         const bSgst = bGst - bCgst;
+        const rowSlab = Number(b.gstPercent);
+        const showCustomSlabNote = Number.isFinite(rowSlab) && rowSlab > 0 && rowSlab !== slabPct;
         return `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--card-border);">
-          <div>
-            <div style="font-size:13.5px; color:var(--text-primary);">${b.customerName} (${b.tripDate})</div>
-            <div style="font-size:11.5px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} • Address: ${b.customerAddress || 'N/A'}</div>
-          </div>
-          <div style="text-align:right; display:flex; align-items:center; gap:10px;">
-            <div>
-              <span class="status-badge blue">Net GST (${b.gstPercent || 0}%): ${formatInr(bGst)} (CGST: ${formatInr(bCgst)} | SGST: ${formatInr(bSgst)})</span>
-              <div style="font-size:12px; margin-top:4px; color:var(--text-primary);">Collected Revenue: ${formatInr(b.totalAmount)}</div>
-            </div>
-            <button class="btn-outlined" style="padding:5px 10px; font-size:11px;" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Invoice PDF</button>
-          </div>
-        </div>
-      `;
+          <tr>
+            <td class="gt-row-num">${idx + 1}</td>
+            <td>
+              <div class="gt-trip-cell">
+                <div class="gt-car-badge" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+                </div>
+                <div>
+                  <div class="gt-trip-name">${escapeHtml(b.customerName || 'Customer')} (${escapeHtml(b.tripDate || '')})</div>
+                  <div class="gt-trip-meta">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span>${escapeHtml(b.pickupLocation || '')} &#8594; ${escapeHtml(b.dropLocation || '')}</span>
+                  </div>
+                  <div class="gt-trip-meta">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <span>Address: ${escapeHtml(b.customerAddress || 'N/A')}</span>
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="gt-num-cell"><div class="gt-num-val green">${formatInr(b.totalAmount)}</div></td>
+            <td class="gt-num-cell"><div class="gt-num-val blue">${formatInr(bCgst)}</div></td>
+            <td class="gt-num-cell"><div class="gt-num-val blue">${formatInr(bSgst)}</div></td>
+            <td class="gt-num-cell">
+              <div class="gt-num-val green">${formatInr(bGst)}</div>
+              ${showCustomSlabNote ? `<div class="gt-slab-sub">(${rowSlab}% slab)</div>` : ''}
+            </td>
+            <td class="gt-action-cell">
+              <button type="button" class="gt-row-pdf-btn" onclick="downloadBookingInvoiceDoc('${b.id}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+                <span>GST Details PDF</span>
+              </button>
+            </td>
+          </tr>
+        `;
       }).join('');
 
-  return header + `
-    <div class="cab-booking-dark-card">
-      <div class="cbf-header-row">
+  return `
+    <div class="gt-hero-bar">
+      <div class="gt-hero-left">
+        <button type="button" class="back-white-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+        <div class="gt-hero-icon-tile" aria-hidden="true">%</div>
         <div>
-          <div class="cbf-title-line">
-            <span class="cbf-taxi-badge">&#37;</span>
-            <span>GST Tax Details</span>
+          <h2 class="gt-hero-title">GST Tax Details</h2>
+          <div class="gt-hero-breadcrumb">Home &rsaquo; Tax &amp; Compliance &rsaquo; GST Tax Details</div>
+        </div>
+      </div>
+
+      <button type="button" class="gt-hero-primary-btn" onclick="downloadGstStatementDoc()">
+        <span>&#43;</span>
+        <span>Download GST Details PDF</span>
+      </button>
+    </div>
+
+    <div class="gt-summary-header-card">
+      <div class="gt-sh-title-row">
+        <span class="gt-sh-percent" aria-hidden="true">%</span>
+        <h3 class="gt-sh-title">GST Tax Details</h3>
+      </div>
+      <div class="gt-sh-sub">Summary of Total Collected Revenue, Total Collected CGST, Total Collected SGST, and Collected Net GST</div>
+      <div class="gt-sh-actions">
+        <button type="button" class="gt-btn-primary" onclick="downloadGstStatementDoc()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download GST Details PDF</span>
+        </button>
+        <button type="button" class="gt-btn-outline" onclick="window.print()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>Print GST Statement</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="gt-sheet-card">
+      <div class="gt-table-wrap">
+        <table class="gt-table">
+          <thead>
+            <tr>
+              <th style="width:46px;">#</th>
+              <th class="gt-col-details">Trip / Booking Details</th>
+              <th>Collected Revenue</th>
+              <th>CGST (${halfPct}%)</th>
+              <th>SGST (${halfPct}%)</th>
+              <th>Net GST (${slabPct}%)</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gt-footer-bar">
+        <div class="gt-footer-primary">
+          <div class="gt-footer-icon-badge" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
           </div>
-          <div class="cbf-subtitle">Summary of Total Collected Revenue, Total Collected CGST, Total Collected SGST, and Collected Net GST</div>
+          <span class="gt-footer-rev-lbl">Total Collected Revenue:</span>
+          <span class="gt-footer-rev-val">${formatInr(totalRevenue)}</span>
         </div>
-        <div class="cbf-header-btns">
-          <button type="button" class="cbf-back-btn" onclick="downloadGstStatementDoc()">&#11015; Download GST Details PDF</button>
-          <button type="button" class="cbf-back-btn" onclick="window.print()">&#128424; Print GST Statement</button>
-        </div>
-      </div>
 
-      <!-- 4-Column Summary Box: Total Collected Revenue | Total Collected CGST | Total Collected SGST | Collected Net GST -->
-      <div class="cbf-summary-box" style="margin-top:6px;">
-        <div class="cbf-sum-col">
-          <div class="cbf-sum-label">Total Collected Revenue</div>
-          <div class="cbf-sum-val">${formatInr(totalRevenue)}</div>
+        <div class="gt-footer-taxes">
+          <div class="gt-footer-tax-item">
+            <span>Net GST (${slabPct}%):</span>
+            <strong>${formatInr(totalGst)}</strong>
+          </div>
+          <div class="gt-footer-tax-item">
+            <span>CGST (${halfPct}%):</span>
+            <strong>${formatInr(cgst)}</strong>
+          </div>
+          <div class="gt-footer-tax-item">
+            <span>SGST (${halfPct}%):</span>
+            <strong>${formatInr(sgst)}</strong>
+          </div>
         </div>
-        <div class="cbf-sum-col center">
-          <div class="cbf-sum-label">Total Collected CGST</div>
-          <div class="cbf-sum-val cyan">${formatInr(cgst)}</div>
-        </div>
-        <div class="cbf-sum-col center">
-          <div class="cbf-sum-label">Total Collected SGST</div>
-          <div class="cbf-sum-val cyan">${formatInr(sgst)}</div>
-        </div>
-        <div class="cbf-sum-col right">
-          <div class="cbf-sum-label">Collected Net GST</div>
-          <div class="cbf-sum-val gold">${formatInr(totalGst)}</div>
-        </div>
-      </div>
-
-      <div style="margin-top:14px;">
-        ${rowsHtml}
       </div>
     </div>
   `;
@@ -6198,41 +6394,751 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
   `;
 }
 
-function renderVehiclesSection() {
-  const header = renderModuleHeader('Vehicles Maintenance', 'Add Vehicle & Maintenance', 'openVehicleModal(null, false)');
-  const editingObj = state.vehicles.find(v => v.id === state.editingVehicleId) || {};
-  const inlineForm = state.isFormOpen ? buildVehicleFormHtml(editingObj, false, 'vh') : '';
+const VEHICLE_SERVICE_PRESETS = [
+  'General Service (Oil, Filters, Checkup)',
+  'Engine Oil & Filter Change',
+  'Brake Pads & Clutch Service',
+  'AC Gas & Cooling Service',
+  'Wheel Alignment & Tyres',
+  'Battery Replacement',
+  'Major Overhaul / Repair',
+  'Other Maintenance'
+];
 
-  if (state.vehicles.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved vehicles in registry yet. Click <strong>+ Add Vehicle &amp; Maintenance</strong> at the top right to open the form.</div>`;
+const VEHICLE_DOC_META = [
+  {
+    key: 'RC',
+    title: 'RC (Registration Certificate)',
+    banner: 'REGISTRATION CERTIFICATE',
+    previewCls: 'rc',
+    iconColorCls: 'blue',
+    iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>`
+  },
+  {
+    key: 'INSURANCE',
+    title: 'Insurance',
+    banner: 'VEHICLE INSURANCE POLICY',
+    previewCls: 'ins',
+    iconColorCls: 'blue',
+    iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`
+  },
+  {
+    key: 'FITNESS',
+    title: 'Fitness Certificate',
+    banner: 'FITNESS CERTIFICATE',
+    previewCls: 'fit',
+    iconColorCls: 'blue',
+    iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>`
+  },
+  {
+    key: 'POLLUTION',
+    title: 'Pollution (PUC)',
+    banner: 'POLLUTION UNDER CONTROL',
+    previewCls: 'puc',
+    iconColorCls: 'green',
+    iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`
+  }
+];
+
+function getSelectedVehicleRecord() {
+  if (!Array.isArray(state.vehicles) || state.vehicles.length === 0) return null;
+  const match = state.vehicles.find(v => v.id === state.selectedVehicleId);
+  return match || state.vehicles[0];
+}
+
+function setSelectedVehicleId(vehId) {
+  state.selectedVehicleId = vehId || null;
+  state.editingMaintenanceRecordId = null;
+  renderApp();
+}
+
+function setVehicleTab(tabIdx) {
+  state.selectedVehicleTab = Number(tabIdx) === 1 ? 1 : 0;
+  state.isFormOpen = false;
+  renderApp();
+}
+
+function getVehicleServiceHistoryList(v) {
+  if (!v) return [];
+  if (Array.isArray(v.serviceHistory) && v.serviceHistory.length > 0) {
+    return v.serviceHistory;
+  }
+  if (v.serviceDate || Number(v.maintenanceCost) > 0 || v.partsChanged || Number(v.serviceKilometers) > 0) {
+    return [{
+      id: 'legacy_' + (v.id || '0'),
+      serviceDate: v.serviceDate || todayDdMmYyyy(),
+      odometerKm: Number(v.serviceKilometers) || Number(v.presentRunningKilometers) || 0,
+      serviceDetails: 'General Service (Oil, Filters, Checkup)',
+      cost: Number(v.maintenanceCost) || 0,
+      note: v.partsChanged || '',
+      isLegacyFallback: true
+    }];
+  }
+  return [];
+}
+
+function syncVehicleSummaryFromHistory(v) {
+  if (!v) return;
+  const list = Array.isArray(v.serviceHistory) ? v.serviceHistory : [];
+  if (list.length === 0) {
+    v.maintenanceCost = 0;
+    v.serviceDate = '';
+    v.serviceKilometers = 0;
+    v.partsChanged = '';
+    return;
+  }
+  const sorted = list.slice().sort((a, b) => {
+    const msA = parseDdMmYyyyToMs(a.serviceDate) || 0;
+    const msB = parseDdMmYyyyToMs(b.serviceDate) || 0;
+    return msB - msA;
+  });
+  const latest = sorted[0];
+  v.maintenanceCost = list.reduce((s, r) => s + (Math.max(0, Number(r.cost) || 0)), 0);
+  v.serviceDate = latest.serviceDate || v.serviceDate || '';
+  v.serviceKilometers = Number(latest.odometerKm) || 0;
+  v.partsChanged = latest.note || latest.serviceDetails || '';
+  const maxKm = Math.max(Number(v.presentRunningKilometers) || 0, ...list.map(r => Number(r.odometerKm) || 0));
+  if (maxKm > 0) v.presentRunningKilometers = maxKm;
+}
+
+function submitInlineMaintenanceRecord(e, vehId) {
+  e.preventDefault();
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+
+  const dateIso = document.getElementById('vm-rec-date')?.value || '';
+  const serviceDate = isoDateToDdMmYyyy(dateIso) || todayDdMmYyyy();
+  const odometerKm = Math.max(0, Number(document.getElementById('vm-rec-km')?.value) || 0);
+  const serviceDetails = String(document.getElementById('vm-rec-details')?.value || '').trim() || VEHICLE_SERVICE_PRESETS[0];
+  const cost = Math.max(0, Number(document.getElementById('vm-rec-cost')?.value) || 0);
+  const note = String(document.getElementById('vm-rec-note')?.value || '').trim();
+
+  let history = Array.isArray(v.serviceHistory) && v.serviceHistory.length > 0
+    ? v.serviceHistory.slice()
+    : getVehicleServiceHistoryList(v).map(item => ({ ...item, isLegacyFallback: false }));
+
+  const editId = state.editingMaintenanceRecordId;
+  if (editId) {
+    const idx = history.findIndex(r => r.id === editId);
+    if (idx >= 0) {
+      history[idx] = { ...history[idx], serviceDate, odometerKm, serviceDetails, cost, note, isLegacyFallback: false };
+    } else {
+      history.unshift({ id: 'srv_' + Date.now(), serviceDate, odometerKm, serviceDetails, cost, note });
+    }
+  } else {
+    history.unshift({ id: 'srv_' + Date.now(), serviceDate, odometerKm, serviceDetails, cost, note });
   }
 
-  const cards = state.vehicles.map(v => `
-    <div class="crm-white-card">
-      <div class="card-header-line">
-        <div class="card-title-group">
-          <div class="blue-icon-tile">&#128663;</div>
-          <div>
-            <div class="card-main-heading">${v.modelName} (${v.registrationNumber})</div>
-            <div class="card-route-sub">${v.category || 'Sedan'} • Mfg Year: ${v.manufacturingYear || 'N/A'} • Odometer: ${v.presentRunningKilometers || 0} km</div>
+  v.serviceHistory = history;
+  syncVehicleSummaryFromHistory(v);
+  state.editingMaintenanceRecordId = null;
+  saveUserData();
+  showStatusBanner(editId ? 'Maintenance record updated.' : 'Maintenance record saved.');
+  renderApp();
+}
+
+function editMaintenanceRecord(vehId, recId) {
+  state.selectedVehicleId = vehId;
+  state.editingMaintenanceRecordId = recId;
+  renderApp();
+  const panel = document.getElementById('vm-record-form-card');
+  if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const kmEl = document.getElementById('vm-rec-km');
+  if (kmEl) kmEl.focus();
+}
+
+function clearInlineMaintenanceForm() {
+  state.editingMaintenanceRecordId = null;
+  renderApp();
+}
+
+function deleteMaintenanceRecord(vehId, recId) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+  const current = getVehicleServiceHistoryList(v);
+  const next = current.filter(r => r.id !== recId).map(r => ({ ...r, isLegacyFallback: false }));
+  v.serviceHistory = next;
+  syncVehicleSummaryFromHistory(v);
+  if (state.editingMaintenanceRecordId === recId) {
+    state.editingMaintenanceRecordId = null;
+  }
+  saveUserData();
+  showStatusBanner('Maintenance record deleted.');
+  renderApp();
+}
+
+function viewMaintenanceRecordDoc(vehId, recId) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+  const rec = getVehicleServiceHistoryList(v).find(r => r.id === recId);
+  if (!rec) return;
+  const rows = [
+    { label: 'Vehicle Model & Reg No.', value: `${v.modelName || 'Vehicle'} (${v.registrationNumber || 'N/A'})` },
+    { label: 'Service Date', value: rec.serviceDate || 'N/A' },
+    { label: 'Odometer Reading', value: `${Number(rec.odometerKm) || 0} km` },
+    { label: 'Service Details', value: rec.serviceDetails || 'N/A' },
+    { label: 'Maintenance Cost', value: formatRsDecimal(rec.cost || 0) },
+    { label: 'Service Note / Parts Changed', value: rec.note || 'Not specified' },
+    { label: 'Next Scheduled Service', value: `${v.nextServiceDate || 'Not set'} (${Number(v.nextServiceKilometers) || 0} km)` }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('SERVICE RECORD', `${v.modelName} (${v.registrationNumber})`, 'Vehicle Maintenance Service Entry', rows);
+  openPreviewSheetModal(`Service Record — ${v.registrationNumber}`, sheetHtml, `Service_${v.registrationNumber}_${rec.serviceDate || 'Record'}.pdf`);
+}
+
+function getVehicleDocStatusInfo(v, docKey) {
+  const docsMap = (v && v.vehicleDocs && typeof v.vehicleDocs === 'object') ? v.vehicleDocs : {};
+  const fileObj = docsMap[docKey] || null;
+  let metaLine = '';
+  let hasFieldData = false;
+
+  if (docKey === 'RC') {
+    hasFieldData = Boolean(v && v.registrationNumber);
+    metaLine = v && v.registrationNumber ? `Reg: ${v.registrationNumber}` : 'Not added';
+  } else if (docKey === 'INSURANCE') {
+    hasFieldData = Boolean(v && (v.insuranceDetails || v.insuranceExpiryDate));
+    metaLine = (v && v.insuranceExpiryDate)
+      ? `Exp: ${v.insuranceExpiryDate}`
+      : (v && v.insuranceDetails ? v.insuranceDetails : 'Not added');
+  } else if (docKey === 'FITNESS') {
+    hasFieldData = Boolean(v && v.fitnessExpiryDate);
+    metaLine = v && v.fitnessExpiryDate ? `Exp: ${v.fitnessExpiryDate}` : 'Not added';
+  } else if (docKey === 'POLLUTION') {
+    hasFieldData = Boolean(v && v.pollutionExpiryDate);
+    metaLine = v && v.pollutionExpiryDate ? `Exp: ${v.pollutionExpiryDate}` : 'Not added';
+  }
+
+  const isUploaded = Boolean((fileObj && (fileObj.dataUrl || fileObj.fileName)) || hasFieldData);
+  return { fileObj, isUploaded, metaLine };
+}
+
+function handleVehicleDocFileUpload(vehId, docKey, inputEl) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!v || !file) return;
+  if (!v.vehicleDocs || typeof v.vehicleDocs !== 'object') v.vehicleDocs = {};
+  const meta = VEHICLE_DOC_META.find(m => m.key === docKey) || VEHICLE_DOC_META[0];
+  const record = {
+    docKey,
+    docLabel: meta.title,
+    fileName: file.name || `${docKey.toLowerCase()}_doc`,
+    mimeType: file.type || '',
+    sizeKb: Math.max(1, Math.round((Number(file.size) || 0) / 1024)),
+    uploadedAt: todayDdMmYyyy(),
+    dataUrl: ''
+  };
+
+  const commit = () => {
+    v.vehicleDocs[docKey] = record;
+    saveUserData();
+    showStatusBanner(`${meta.title} uploaded for ${v.registrationNumber || v.modelName}.`);
+    renderApp();
+  };
+
+  if (typeof FileReader !== 'undefined' && (Number(file.size) || 0) <= 450 * 1024) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      record.dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      commit();
+    };
+    reader.onerror = commit;
+    reader.readAsDataURL(file);
+  } else {
+    commit();
+  }
+  if (inputEl) inputEl.value = '';
+}
+
+function removeVehicleDocFile(vehId, docKey) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v || !v.vehicleDocs) return;
+  delete v.vehicleDocs[docKey];
+  saveUserData();
+  renderApp();
+}
+
+function viewVehicleDocumentItem(vehId, docKey) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+  const meta = VEHICLE_DOC_META.find(m => m.key === docKey) || VEHICLE_DOC_META[0];
+  const info = getVehicleDocStatusInfo(v, docKey);
+
+  if (info.fileObj && info.fileObj.dataUrl && String(info.fileObj.mimeType || '').startsWith('image/')) {
+    openModal(`
+      <div class="modal-wave-header">
+        <div>
+          <div class="modal-badge-pill">VEHICLE DOCUMENT PREVIEW</div>
+          <div class="modal-title">${escapeHtml(meta.title)} — ${escapeHtml(v.registrationNumber || '')}</div>
+        </div>
+        <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+      </div>
+      <div class="modal-body-scroll" style="text-align:center;">
+        <img src="${info.fileObj.dataUrl}" alt="${escapeHtml(meta.title)}" style="max-width:100%; max-height:420px; border-radius:12px; border:1px solid #CBD5E1;" />
+        <div style="margin-top:10px; font-size:12.5px; color:#334155;">${escapeHtml(info.fileObj.fileName)} (${info.fileObj.sizeKb || 1} KB) • ${escapeHtml(info.metaLine)}</div>
+      </div>
+      <div class="modal-footer-bar">
+        <button type="button" class="btn-download-blue" onclick="downloadVehicleDocumentItem('${v.id}', '${docKey}')">&#11015; Download Document</button>
+        <button type="button" class="btn-cancel-outline" onclick="closeModal()">Close</button>
+      </div>
+    `);
+    return;
+  }
+
+  const rows = [
+    { label: 'Document Type', value: meta.title },
+    { label: 'Vehicle Model & Reg No.', value: `${v.modelName || 'Vehicle'} (${v.registrationNumber || 'N/A'})` },
+    { label: 'Category & Mfg Year', value: `${v.category || 'Sedan'} | ${v.manufacturingYear || 'N/A'}` },
+    { label: 'Document Status', value: info.isUploaded ? 'Uploaded / Recorded' : 'Pending Upload' },
+    { label: 'Reference / Expiry Info', value: info.metaLine || 'N/A' },
+    { label: 'Uploaded File', value: info.fileObj ? `${info.fileObj.fileName} (${info.fileObj.uploadedAt || ''})` : 'Digital record only (no file attached)' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml(meta.banner, `${v.modelName} (${v.registrationNumber})`, meta.title, rows);
+  openPreviewSheetModal(`${meta.title} — ${v.registrationNumber}`, sheetHtml, `${docKey}_${v.registrationNumber || 'Vehicle'}.pdf`);
+}
+
+function downloadVehicleDocumentItem(vehId, docKey) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+  const meta = VEHICLE_DOC_META.find(m => m.key === docKey) || VEHICLE_DOC_META[0];
+  const info = getVehicleDocStatusInfo(v, docKey);
+
+  if (info.fileObj && info.fileObj.dataUrl) {
+    const link = document.createElement('a');
+    link.href = info.fileObj.dataUrl;
+    link.download = info.fileObj.fileName || `${docKey}_${v.registrationNumber || 'vehicle'}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showStatusBanner(`Downloaded ${meta.title}.`);
+    return;
+  }
+
+  const rows = [
+    { label: 'Document Type', value: meta.title },
+    { label: 'Vehicle Model & Reg No.', value: `${v.modelName || 'Vehicle'} (${v.registrationNumber || 'N/A'})` },
+    { label: 'Category & Mfg Year', value: `${v.category || 'Sedan'} | ${v.manufacturingYear || 'N/A'}` },
+    { label: 'Reference / Expiry Info', value: info.metaLine || 'N/A' },
+    { label: 'Insurance Details', value: v.insuranceDetails || 'N/A' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml(meta.banner, `${v.modelName} (${v.registrationNumber})`, meta.title, rows);
+  triggerStandaloneDocDownload(`${docKey}_${v.registrationNumber || 'Vehicle'}.pdf`, `${meta.title} - ${v.registrationNumber}`, sheetHtml);
+}
+
+function submitVehicleDocumentsForm(e, vehId) {
+  e.preventDefault();
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+
+  const regVal = document.getElementById('vdoc-reg')?.value.trim();
+  if (regVal) v.registrationNumber = regVal;
+  v.insuranceDetails = document.getElementById('vdoc-ins-details')?.value.trim() || '';
+  v.insuranceExpiryDate = isoDateToDdMmYyyy(document.getElementById('vdoc-ins-exp')?.value.trim() || '');
+  v.fitnessExpiryDate = isoDateToDdMmYyyy(document.getElementById('vdoc-fit-exp')?.value.trim() || '');
+  v.pollutionExpiryDate = isoDateToDdMmYyyy(document.getElementById('vdoc-pol-exp')?.value.trim() || '');
+
+  saveUserData();
+  state.selectedVehicleTab = 0;
+  showStatusBanner(`Vehicle documents updated for ${v.modelName} (${v.registrationNumber}).`);
+  renderApp();
+}
+
+function renderVehicleDocumentsGridHtml(v) {
+  return `
+    <div class="vm-docs-grid">
+      ${VEHICLE_DOC_META.map(meta => {
+        const info = getVehicleDocStatusInfo(v, meta.key);
+        const isImg = Boolean(info.fileObj && info.fileObj.dataUrl && String(info.fileObj.mimeType || '').startsWith('image/'));
+        return `
+          <div class="vm-doc-card">
+            <div class="vm-doc-head">
+              <span class="vm-doc-icon ${meta.iconColorCls}" aria-hidden="true">${meta.iconSvg}</span>
+              <div>
+                <div class="vm-doc-title">${meta.title}</div>
+                <div class="vm-doc-badge ${info.isUploaded ? 'uploaded' : 'pending'}">
+                  ${info.isUploaded ? '&#10003; Uploaded' : '&#9675; Pending'}
+                </div>
+              </div>
+            </div>
+
+            <div class="vm-doc-preview ${meta.previewCls}">
+              ${isImg
+                ? `<img src="${info.fileObj.dataUrl}" alt="${escapeHtml(meta.title)}" />`
+                : `
+                  <div class="vm-doc-mini-banner">${meta.banner}</div>
+                  <div class="vm-doc-mini-meta">${escapeHtml(info.fileObj && info.fileObj.fileName ? info.fileObj.fileName : info.metaLine)}</div>
+                `
+              }
+            </div>
+
+            <div class="vm-doc-actions">
+              <button type="button" class="vm-doc-btn view" onclick="viewVehicleDocumentItem('${v.id}', '${meta.key}')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>View</span>
+              </button>
+              <button type="button" class="vm-doc-btn" onclick="downloadVehicleDocumentItem('${v.id}', '${meta.key}')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderSeparateVehicleDocumentsFormHtml(v) {
+  if (!v) {
+    return `
+      <div class="vm-card" style="text-align:center; padding:28px;">
+        <div style="font-size:15px; font-weight:800; color:#0F172A; margin-bottom:10px;">No vehicle registered yet</div>
+        <button type="button" class="vm-primary-btn" onclick="openVehicleModal(null, false)">&#43; Add Vehicle &amp; Maintenance</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="vm-card">
+      <div class="vm-card-header">
+        <div class="vm-card-title-group">
+          <span class="vm-card-title-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+          </span>
+          <h3 class="vm-card-title">Vehicle Documents — ${escapeHtml(v.modelName || 'Vehicle')} (${escapeHtml(v.registrationNumber || 'N/A')})</h3>
+        </div>
+        <div class="vm-card-header-actions">
+          ${state.vehicles.length > 1 ? `
+            <div class="vm-vehicle-select-wrap">
+              <select class="vm-vehicle-select" onchange="setSelectedVehicleId(this.value)" aria-label="Select vehicle">
+                ${state.vehicles.map(item => `<option value="${item.id}" ${item.id === v.id ? 'selected' : ''}>${escapeHtml(item.modelName)} (${escapeHtml(item.registrationNumber)})</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          <button type="button" class="vm-outline-btn" onclick="setVehicleTab(0)">&#8592; Back to Vehicle Maintenance</button>
+        </div>
+      </div>
+
+      <form autocomplete="off" onsubmit="submitVehicleDocumentsForm(event, '${v.id}')">
+        <div class="vm-doc-form-grid" style="margin-bottom:16px;">
+          <div class="vm-doc-upload-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>1. RC (Registration Certificate)</strong>
+              ${getVehicleDocStatusInfo(v, 'RC').fileObj ? `<button type="button" class="vm-mini-link-btn danger" onclick="removeVehicleDocFile('${v.id}', 'RC')">Remove File</button>` : ''}
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vdoc-reg">Registration Number *</label>
+              <input id="vdoc-reg" type="text" class="vm-input" value="${escapeHtml(v.registrationNumber || '')}" required />
+            </div>
+            <label class="vm-file-drop-label">
+              <span>&#128194; Upload RC Image / PDF</span>
+              <input type="file" accept="image/*,.pdf" style="display:none;" onchange="handleVehicleDocFileUpload('${v.id}', 'RC', this)" />
+            </label>
+          </div>
+
+          <div class="vm-doc-upload-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>2. Insurance Policy</strong>
+              ${getVehicleDocStatusInfo(v, 'INSURANCE').fileObj ? `<button type="button" class="vm-mini-link-btn danger" onclick="removeVehicleDocFile('${v.id}', 'INSURANCE')">Remove File</button>` : ''}
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 150px; gap:10px;">
+              <div>
+                <label class="vm-field-lbl" for="vdoc-ins-details">Policy / Provider Details</label>
+                <input id="vdoc-ins-details" type="text" class="vm-input" placeholder="Policy No. / Insurer" value="${escapeHtml(v.insuranceDetails || '')}" />
+              </div>
+              <div>
+                <label class="vm-field-lbl" for="vdoc-ins-exp">Expiry Date</label>
+                <input id="vdoc-ins-exp" type="date" class="vm-input" value="${ddMmYyyyToIsoDate(v.insuranceExpiryDate || '')}" />
+              </div>
+            </div>
+            <label class="vm-file-drop-label">
+              <span>&#128194; Upload Insurance Image / PDF</span>
+              <input type="file" accept="image/*,.pdf" style="display:none;" onchange="handleVehicleDocFileUpload('${v.id}', 'INSURANCE', this)" />
+            </label>
+          </div>
+
+          <div class="vm-doc-upload-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>3. Fitness Certificate (FC)</strong>
+              ${getVehicleDocStatusInfo(v, 'FITNESS').fileObj ? `<button type="button" class="vm-mini-link-btn danger" onclick="removeVehicleDocFile('${v.id}', 'FITNESS')">Remove File</button>` : ''}
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vdoc-fit-exp">Fitness Expiry Date</label>
+              <input id="vdoc-fit-exp" type="date" class="vm-input" value="${ddMmYyyyToIsoDate(v.fitnessExpiryDate || '')}" />
+            </div>
+            <label class="vm-file-drop-label">
+              <span>&#128194; Upload Fitness Certificate Image / PDF</span>
+              <input type="file" accept="image/*,.pdf" style="display:none;" onchange="handleVehicleDocFileUpload('${v.id}', 'FITNESS', this)" />
+            </label>
+          </div>
+
+          <div class="vm-doc-upload-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>4. Pollution (PUC)</strong>
+              ${getVehicleDocStatusInfo(v, 'POLLUTION').fileObj ? `<button type="button" class="vm-mini-link-btn danger" onclick="removeVehicleDocFile('${v.id}', 'POLLUTION')">Remove File</button>` : ''}
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vdoc-pol-exp">PUC Expiry Date</label>
+              <input id="vdoc-pol-exp" type="date" class="vm-input" value="${ddMmYyyyToIsoDate(v.pollutionExpiryDate || '')}" />
+            </div>
+            <label class="vm-file-drop-label">
+              <span>&#128194; Upload Pollution (PUC) Image / PDF</span>
+              <input type="file" accept="image/*,.pdf" style="display:none;" onchange="handleVehicleDocFileUpload('${v.id}', 'POLLUTION', this)" />
+            </label>
           </div>
         </div>
-        <span class="status-badge amber">Service Cost: ${formatInr(v.maintenanceCost)}</span>
-      </div>
-      <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
-        <div style="color:var(--primary-blue);">Present Service: ${v.serviceDate || 'Not set'} (${v.serviceKilometers || 0} km) • Next Service: ${v.nextServiceDate || 'Not set'} (${v.nextServiceKilometers || 0} km)</div>
-        <div>Insurance: ${v.insuranceDetails || 'N/A'} (Exp: ${v.insuranceExpiryDate || 'N/A'}) • Fitness Exp: ${v.fitnessExpiryDate || 'N/A'} • Pollution Exp: ${v.pollutionExpiryDate || 'N/A'}</div>
-        <div>Next Service Note: ${v.partsChanged || 'Not specified'}</div>
-      </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="downloadSingleVehicleDoc('${v.id}')">&#11015; Download Vehicle PDF</button>
-        <button class="btn-outlined" onclick="openVehicleModal('${v.id}', false)">&#9998; Edit Vehicle &amp; Maintenance</button>
-        <button class="btn-outlined danger" onclick="deleteVehicle('${v.id}')">&#128465; Delete</button>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px;">
+          <button type="submit" class="vm-primary-btn">&#128190; Save Vehicle Documents</button>
+          <button type="button" class="vm-outline-btn" onclick="setVehicleTab(0)">Cancel</button>
+        </div>
+      </form>
+
+      ${renderVehicleDocumentsGridHtml(v)}
+    </div>
+  `;
+}
+
+function renderVehiclesSection() {
+  const activeTab = Number(state.selectedVehicleTab) === 1 ? 1 : 0;
+  const editingObj = state.vehicles.find(v => v.id === state.editingVehicleId) || {};
+  const inlineForm = state.isFormOpen ? buildVehicleFormHtml(editingObj, false, 'vh') : '';
+  const selectedVehicle = getSelectedVehicleRecord();
+
+  const heroAndTabs = `
+    <div class="vm-hero-bar">
+      <div class="vm-hero-left">
+        <button type="button" class="back-white-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+        <div class="vm-hero-icon-tile" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </div>
+        <div>
+          <h2 class="vm-hero-title">Vehicle Maintenance</h2>
+          <div class="vm-hero-breadcrumb">Home &rsaquo; Vehicles &rsaquo; ${activeTab === 1 ? 'Vehicle Documents' : 'Vehicle Maintenance'}</div>
+        </div>
       </div>
     </div>
-  `).join('');
 
-  return header + inlineForm + cards;
+    <div class="vm-tabs-row">
+      <button type="button" class="vm-tab-btn ${activeTab === 0 ? 'active' : ''}" onclick="setVehicleTab(0)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span>Vehicle Maintenance</span>
+      </button>
+      <button type="button" class="vm-tab-btn ${activeTab === 1 ? 'active' : ''}" onclick="setVehicleTab(1)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+        <span>Vehicle Documents</span>
+      </button>
+      <button type="button" class="vm-separate-note-chip" onclick="setVehicleTab(1)">
+        <span>&#8592; Separate Form for Vehicle Documents</span>
+      </button>
+    </div>
+  `;
+
+  if (activeTab === 1) {
+    return heroAndTabs + inlineForm + renderSeparateVehicleDocumentsFormHtml(selectedVehicle);
+  }
+
+  if (!selectedVehicle) {
+    return heroAndTabs + inlineForm + `
+      <div class="vm-card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:16px; font-weight:800; color:#0F172A; margin-bottom:6px;">No Vehicles Added Yet</div>
+        <div style="font-size:13px; color:#475569; margin-bottom:16px;">Add your first fleet vehicle to track service history, odometer readings, and RC/Insurance/Fitness/PUC documents.</div>
+        <button type="button" class="vm-primary-btn" onclick="openVehicleModal(null, false)">&#43; Add Vehicle Maintenance</button>
+      </div>
+    `;
+  }
+
+  const historyList = getVehicleServiceHistoryList(selectedVehicle);
+  const editingRec = historyList.find(r => r.id === state.editingMaintenanceRecordId) || null;
+  const formDateIso = ddMmYyyyToIsoDate((editingRec && editingRec.serviceDate) || selectedVehicle.serviceDate || todayDdMmYyyy());
+  const formKmVal = editingRec ? editingRec.odometerKm : (selectedVehicle.serviceKilometers || selectedVehicle.presentRunningKilometers || '');
+  const formDetailsVal = editingRec ? editingRec.serviceDetails : VEHICLE_SERVICE_PRESETS[0];
+  const formCostVal = editingRec ? editingRec.cost : '';
+  const formNoteVal = editingRec ? (editingRec.note || '') : '';
+  const detailsOptions = VEHICLE_SERVICE_PRESETS.includes(formDetailsVal)
+    ? VEHICLE_SERVICE_PRESETS
+    : [formDetailsVal, ...VEHICLE_SERVICE_PRESETS];
+
+  const historyRowsHtml = historyList.length === 0
+    ? `<tr><td colspan="7" style="text-align:center; padding:22px; color:#64748B;">No service history recorded yet for this vehicle. Add a record above and click <strong>Save Maintenance</strong>.</td></tr>`
+    : historyList.map((rec, idx) => `
+        <tr>
+          <td style="font-weight:700;">${idx + 1}</td>
+          <td style="white-space:nowrap;">${escapeHtml(rec.serviceDate || 'N/A')}</td>
+          <td>${Number(rec.odometerKm) || 0}</td>
+          <td>${escapeHtml(rec.serviceDetails || 'General Service')}</td>
+          <td style="font-weight:800;">${(Number(rec.cost) || 0).toLocaleString('en-IN')}</td>
+          <td>${escapeHtml(rec.note || '—')}</td>
+          <td style="text-align:center;">
+            <div class="vm-row-actions">
+              <button type="button" class="vm-icon-act-btn" title="View Service Record" onclick="viewMaintenanceRecordDoc('${selectedVehicle.id}', '${escapeHtml(rec.id)}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button type="button" class="vm-icon-act-btn" title="Edit Maintenance Record" onclick="editMaintenanceRecord('${selectedVehicle.id}', '${escapeHtml(rec.id)}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </button>
+              <button type="button" class="vm-icon-act-btn danger" title="Delete Maintenance Record" onclick="deleteMaintenanceRecord('${selectedVehicle.id}', '${escapeHtml(rec.id)}')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+  return heroAndTabs + inlineForm + `
+    <div class="vm-card">
+      <div class="vm-card-header">
+        <div class="vm-card-title-group">
+          <span class="vm-card-title-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          </span>
+          <h3 class="vm-card-title">Vehicle Maintenance</h3>
+        </div>
+
+        <div class="vm-card-header-actions">
+          ${state.vehicles.length > 1 ? `
+            <div class="vm-vehicle-select-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0A66EE" stroke-width="2.1"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>
+              <select class="vm-vehicle-select" onchange="setSelectedVehicleId(this.value)" aria-label="Switch fleet vehicle">
+                ${state.vehicles.map(item => `<option value="${item.id}" ${item.id === selectedVehicle.id ? 'selected' : ''}>${escapeHtml(item.modelName)} (${escapeHtml(item.registrationNumber)})</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+          <button type="button" class="vm-primary-btn" onclick="openVehicleModal(null, false)">
+            <span>&#43;</span>
+            <span>Add Vehicle Maintenance</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="vm-vehicle-banner">
+        <div class="vm-thumb-box">
+          ${renderBookingVehicleSvg(selectedVehicle.category)}
+        </div>
+
+        <div>
+          <div class="vm-veh-heading-line">
+            <span class="vm-veh-name">${escapeHtml(selectedVehicle.modelName || 'Vehicle')} (${escapeHtml(selectedVehicle.registrationNumber || 'N/A')})</span>
+            <span class="vm-veh-brand-mark" title="${escapeHtml(selectedVehicle.category || 'Sedan')}">&#9670;</span>
+          </div>
+          <div class="vm-veh-sub">${escapeHtml(formatSingularVehicleCategory(selectedVehicle.category || 'Sedan'))} &nbsp;|&nbsp; Mfg Year: ${escapeHtml(selectedVehicle.manufacturingYear || 'N/A')}</div>
+          <div class="vm-veh-odo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2.1"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            <span>Odometer: ${Number(selectedVehicle.presentRunningKilometers) || 0} km</span>
+          </div>
+          <div class="vm-veh-quick-links">
+            <button type="button" class="vm-mini-link-btn" onclick="downloadSingleVehicleDoc('${selectedVehicle.id}')">&#11015; Vehicle PDF</button>
+            <button type="button" class="vm-mini-link-btn" onclick="openVehicleModal('${selectedVehicle.id}', false)">&#9998; Edit Vehicle</button>
+            <button type="button" class="vm-mini-link-btn danger" onclick="deleteVehicle('${selectedVehicle.id}')">&#128465; Delete</button>
+          </div>
+        </div>
+
+        <div class="vm-service-stat last">
+          <div class="vm-stat-top">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>Last Service</span>
+          </div>
+          <div class="vm-stat-date">${escapeHtml(selectedVehicle.serviceDate || 'Not set')}</div>
+          <div class="vm-stat-km-pill">(${Number(selectedVehicle.serviceKilometers) || 0} km)</div>
+        </div>
+
+        <div class="vm-service-stat next">
+          <div class="vm-stat-top">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>Next Service</span>
+          </div>
+          <div class="vm-stat-date">${escapeHtml(selectedVehicle.nextServiceDate || 'Not set')}</div>
+          <div class="vm-stat-km-pill">(${Number(selectedVehicle.nextServiceKilometers) || 0} km)</div>
+        </div>
+      </div>
+
+      <div class="vm-record-panel" id="vm-record-form-card">
+        <div class="vm-record-panel-title">
+          <span>Add / Edit Maintenance Record</span>
+          ${editingRec ? `<span class="vm-editing-chip">Editing Existing Record</span>` : ''}
+        </div>
+
+        <form autocomplete="off" onsubmit="submitInlineMaintenanceRecord(event, '${selectedVehicle.id}')">
+          <div class="vm-record-grid">
+            <div>
+              <label class="vm-field-lbl" for="vm-rec-date">Service Date <span class="req">*</span></label>
+              <input id="vm-rec-date" type="date" class="vm-input" value="${formDateIso}" required />
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vm-rec-km">Odometer (km) <span class="req">*</span></label>
+              <input id="vm-rec-km" type="number" class="vm-input" placeholder="168500" value="${escapeHtml(String(formKmVal))}" required />
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vm-rec-details">Service Details <span class="req">*</span></label>
+              <select id="vm-rec-details" class="vm-select" required>
+                ${detailsOptions.map(opt => `<option value="${escapeHtml(opt)}" ${opt === formDetailsVal ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vm-rec-cost">Service Cost (&#8377;)</label>
+              <input id="vm-rec-cost" type="number" class="vm-input" placeholder="3500" value="${escapeHtml(String(formCostVal))}" />
+            </div>
+            <div>
+              <label class="vm-field-lbl" for="vm-rec-note">Service Note</label>
+              <input id="vm-rec-note" type="text" class="vm-input" placeholder="Engine oil, Oil filter, Air filter changed" value="${escapeHtml(formNoteVal)}" />
+            </div>
+          </div>
+
+          <div class="vm-record-actions">
+            <button type="submit" class="vm-primary-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>${editingRec ? 'Update Maintenance' : 'Save Maintenance'}</span>
+            </button>
+            <button type="button" class="vm-outline-btn" onclick="clearInlineMaintenanceForm()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Clear</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div>
+        <div class="vm-history-heading">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2.1"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+          <span>Service History</span>
+        </div>
+
+        <div class="vm-history-table-wrap">
+          <table class="vm-history-table">
+            <thead>
+              <tr>
+                <th style="width:44px;">#</th>
+                <th>Service Date</th>
+                <th>Odometer (km)</th>
+                <th>Service Details</th>
+                <th>Cost (&#8377;)</th>
+                <th>Service Note</th>
+                <th class="center" style="width:128px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${historyRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="vm-card">
+      <div class="vm-card-header">
+        <div class="vm-card-title-group">
+          <span class="vm-card-title-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+          </span>
+          <h3 class="vm-card-title">Vehicle Documents</h3>
+        </div>
+        <button type="button" class="vm-primary-btn" onclick="setVehicleTab(1)">
+          <span>&#43;</span>
+          <span>Add / Update Documents</span>
+        </button>
+      </div>
+
+      ${renderVehicleDocumentsGridHtml(selectedVehicle)}
+    </div>
+  `;
 }
 
 /* ==========================================================================
@@ -6603,6 +7509,13 @@ const DRIVER_DOC_UPLOAD_TYPES = [
   { key: 'BADGE', label: 'Police Verification / Badge', accept: 'application/pdf,image/*', icon: '&#128737;' }
 ];
 
+function getDriverCodeLabel(driver, fallbackIdx = 0) {
+  if (driver && driver.driverCode) return String(driver.driverCode).trim();
+  const idx = Math.max(0, state.drivers.findIndex(d => driver && d.id === driver.id));
+  const num = (idx >= 0 ? idx : fallbackIdx) + 1;
+  return `DRV${String(num).padStart(3, '0')}`;
+}
+
 function summarizeDriverDocsWeb(docs) {
   const list = Array.isArray(docs) ? docs : [];
   const selfie = list.find(item => item.docKey === 'SELFIE');
@@ -6629,10 +7542,20 @@ function getDriverDocsListWeb(driver) {
   }
   if (driver.documentsUploaded) {
     String(driver.documentsUploaded).split(',').map(s => s.trim()).filter(Boolean).forEach((entry, idx) => {
+      const low = entry.toLowerCase();
+      let inferredKey = 'BADGE';
+      let inferredLabel = 'Police Verification / Badge';
+      if (low.includes('license') || low.includes('dl')) {
+        inferredKey = 'DL';
+        inferredLabel = 'Driving License (DL)';
+      } else if (low.includes('aadhar') || low.includes('aadhaar')) {
+        inferredKey = 'AADHAR';
+        inferredLabel = 'Aadhar Card';
+      }
       fallback.push({
         id: 'legacy_doc_' + idx,
-        docKey: 'BADGE',
-        docLabel: 'Driver Document',
+        docKey: inferredKey,
+        docLabel: inferredLabel,
         fileName: entry,
         uploadedAt: todayDdMmYyyy(),
         dataUrl: ''
@@ -6642,20 +7565,22 @@ function getDriverDocsListWeb(driver) {
   return fallback;
 }
 
-function selectDriverForDocUpload(driverId) {
+function selectDriverForDocUpload(driverId, shouldScroll = false) {
   state.selectedDriverDocUploadId = driverId || null;
   renderApp();
-  const sectionEl = document.getElementById('driver-documents-upload-section');
-  if (sectionEl && typeof sectionEl.scrollIntoView === 'function') {
-    sectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (shouldScroll) {
+    const sectionEl = document.getElementById('driver-documents-upload-section');
+    if (sectionEl && typeof sectionEl.scrollIntoView === 'function') {
+      sectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 }
 
 function attachDriverDocRecordWeb(driverId, docRecord, isFormDraft = false) {
   if (isFormDraft) {
     if (!Array.isArray(state.driverFormDraftDocs)) state.driverFormDraftDocs = [];
-    if (docRecord.docKey === 'SELFIE') {
-      state.driverFormDraftDocs = state.driverFormDraftDocs.filter(d => d.docKey !== 'SELFIE');
+    if (['SELFIE', 'DL', 'AADHAR', 'BADGE'].includes(docRecord.docKey)) {
+      state.driverFormDraftDocs = state.driverFormDraftDocs.filter(d => d.docKey !== docRecord.docKey);
     }
     state.driverFormDraftDocs.push(docRecord);
     renderApp();
@@ -6664,8 +7589,8 @@ function attachDriverDocRecordWeb(driverId, docRecord, isFormDraft = false) {
   const drv = state.drivers.find(d => d.id === driverId);
   if (!drv) return;
   let nextDocs = getDriverDocsListWeb(drv).slice();
-  if (docRecord.docKey === 'SELFIE') {
-    nextDocs = nextDocs.filter(d => d.docKey !== 'SELFIE');
+  if (['SELFIE', 'DL', 'AADHAR', 'BADGE'].includes(docRecord.docKey)) {
+    nextDocs = nextDocs.filter(d => d.docKey !== docRecord.docKey);
   }
   nextDocs.push(docRecord);
   const summary = summarizeDriverDocsWeb(nextDocs);
@@ -6674,6 +7599,54 @@ function attachDriverDocRecordWeb(driverId, docRecord, isFormDraft = false) {
   drv.documentsUploaded = summary.documentsUploaded;
   saveUserData();
   renderApp();
+}
+
+function readDriverFileAsCompactDataUrl(file, callback) {
+  if (!file || typeof FileReader === 'undefined') {
+    callback('');
+    return;
+  }
+  const mime = String(file.type || '').toLowerCase();
+  const isImage = mime.startsWith('image/');
+  const reader = new FileReader();
+  reader.onload = function () {
+    const rawResult = typeof reader.result === 'string' ? reader.result : '';
+    if (!rawResult) {
+      callback('');
+      return;
+    }
+    if (isImage && (Number(file.size) || 0) > 220 * 1024) {
+      const img = new Image();
+      img.onload = function () {
+        try {
+          const maxDim = 960;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          callback(c.toDataURL('image/jpeg', 0.78));
+        } catch (_) {
+          callback(rawResult.length <= 450 * 1024 ? rawResult : '');
+        }
+      };
+      img.onerror = function () {
+        callback(rawResult.length <= 450 * 1024 ? rawResult : '');
+      };
+      img.src = rawResult;
+    } else if ((Number(file.size) || 0) <= 450 * 1024) {
+      callback(rawResult);
+    } else {
+      callback('');
+    }
+  };
+  reader.onerror = function () {
+    callback('');
+  };
+  reader.readAsDataURL(file);
 }
 
 function handleDriverDocFileUpload(driverId, docKey, inputEl, isFormDraft = false) {
@@ -6692,19 +7665,10 @@ function handleDriverDocFileUpload(driverId, docKey, inputEl, isFormDraft = fals
     dataUrl: ''
   };
 
-  if (typeof FileReader !== 'undefined' && (Number(file.size) || 0) <= 350 * 1024) {
-    const reader = new FileReader();
-    reader.onload = function () {
-      baseRecord.dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
-    };
-    reader.onerror = function () {
-      attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
-    };
-    reader.readAsDataURL(file);
-  } else {
+  readDriverFileAsCompactDataUrl(file, dataUrl => {
+    baseRecord.dataUrl = dataUrl || '';
     attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
-  }
+  });
   if (inputEl) inputEl.value = '';
 }
 
@@ -6741,6 +7705,134 @@ function viewOrDownloadDriverDoc(driverId, docId, isFormDraft = false) {
   } else {
     alert(`Document recorded: ${docItem.docLabel} — ${docItem.fileName} (${docItem.sizeKb || 1} KB, uploaded ${docItem.uploadedAt || ''})`);
   }
+}
+
+function previewDriverDocModal(driverId, docKey) {
+  const drv = state.drivers.find(d => d.id === driverId);
+  if (!drv) return;
+  const docsList = getDriverDocsListWeb(drv);
+  const docItem = docsList.find(d => d.docKey === docKey);
+  const slotMeta = DRIVER_DOC_UPLOAD_TYPES.find(t => t.key === docKey) || DRIVER_DOC_UPLOAD_TYPES[3];
+
+  if (!docItem) {
+    const inputEl = document.getElementById(`roster-doc-input-${drv.id}-${docKey}`);
+    if (inputEl) inputEl.click();
+    return;
+  }
+
+  const isImg = Boolean(docItem.dataUrl && String(docItem.dataUrl).startsWith('data:image/'));
+  const previewBody = isImg
+    ? `<div style="text-align:center; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:12px;"><img src="${docItem.dataUrl}" alt="${escapeHtml(slotMeta.label)}" style="max-width:100%; max-height:460px; border-radius:8px; object-fit:contain;" /></div>`
+    : renderDriverDocCardGraphicHtml(drv, slotMeta, docItem, true);
+
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div class="modal-badge-pill">DRIVER DOCUMENT VIEWER</div>
+        <div class="modal-title">${escapeHtml(slotMeta.label)} — ${escapeHtml(drv.name || 'Driver')}</div>
+      </div>
+      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <div class="modal-body-scroll">
+      ${previewBody}
+      <div style="margin-top:12px; padding:12px; border-radius:10px; background:#F8FAFC; border:1px solid #E2E8F0; font-size:13px; color:#334155;">
+        <div><strong>File Name:</strong> ${escapeHtml(docItem.fileName || 'Document')}</div>
+        <div><strong>Uploaded Date:</strong> ${escapeHtml(docItem.uploadedAt || todayDdMmYyyy())} &nbsp;•&nbsp; <strong>Driver ID:</strong> ${escapeHtml(getDriverCodeLabel(drv))}</div>
+      </div>
+    </div>
+    <div class="modal-footer-bar">
+      ${docItem.dataUrl ? `<button type="button" class="btn-save-green" onclick="viewOrDownloadDriverDoc('${escapeHtml(drv.id)}', '${escapeHtml(docItem.id)}', false)">&#11015; Download Original File</button>` : ''}
+      <button type="button" class="btn-download-blue" onclick="closeModal(); downloadSingleDriverDoc('${escapeHtml(drv.id)}')">&#11015; Download Driver PDF</button>
+      <button type="button" class="btn-cancel-outline" onclick="closeModal()">Close</button>
+    </div>
+  `);
+}
+
+function getDriverDocSlotIconSvg(docKey) {
+  switch (docKey) {
+    case 'SELFIE':
+      return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+    case 'DL':
+      return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h5"/></svg>`;
+    case 'AADHAR':
+      return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 2a7 7 0 0 0-7 7c0 4 2 7 4 9"/><path d="M19 9a7 7 0 0 0-7-7"/><path d="M9 11a3 3 0 0 1 6 0c0 3-1 6-3 8"/><path d="M12 11v6"/></svg>`;
+    default:
+      return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`;
+  }
+}
+
+function renderDriverDocCardGraphicHtml(driver, slotMeta, docRecord, largePreview = false) {
+  const heightStyle = largePreview ? 'min-height:220px; padding:18px;' : 'width:100%; height:100%; padding:8px;';
+  const driverName = escapeHtml(driver?.name || 'Driver');
+  const dlNo = escapeHtml(driver?.licenseNumber || 'DL Pending');
+  const aadharNo = escapeHtml(driver?.aadharNumber || 'Aadhar Pending');
+
+  if (!docRecord) {
+    return `
+      <label for="roster-doc-input-${escapeHtml(driver.id)}-${slotMeta.key}" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%; cursor:pointer; color:#64748B; text-align:center; padding:10px;">
+        <span style="color:#94A3B8;">${getDriverDocSlotIconSvg(slotMeta.key)}</span>
+        <span style="font-size:11.5px; font-weight:700;">No file uploaded</span>
+        <span style="font-size:11px; font-weight:800; color:#0A66EE;">Click to Upload</span>
+      </label>
+    `;
+  }
+
+  if (docRecord.dataUrl && String(docRecord.dataUrl).startsWith('data:image/')) {
+    return `<img src="${docRecord.dataUrl}" alt="${escapeHtml(slotMeta.label)}" />`;
+  }
+
+  if (slotMeta.key === 'SELFIE') {
+    return `
+      <div style="${heightStyle} display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(135deg,#E0F2FE,#EFF6FF); text-align:center;">
+        <div style="width:52px; height:52px; border-radius:50%; background:#1D63B8; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:900; margin-bottom:6px;">${escapeHtml((driver?.name || 'D').charAt(0).toUpperCase())}</div>
+        <div style="font-size:11.5px; font-weight:800; color:#0F172A;">${driverName}</div>
+        <div style="font-size:10px; font-weight:700; color:#1D63B8;">Photo / Selfie On File</div>
+      </div>
+    `;
+  }
+
+  if (slotMeta.key === 'DL') {
+    return `
+      <div style="${heightStyle} display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(135deg,#EEF6FF 0%,#DBEAFE 100%); border-radius:8px; color:#0F172A;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #93C5FD; padding-bottom:4px;">
+          <span style="font-size:9.5px; font-weight:900; color:#1E3A8A;">DRIVING LICENCE</span>
+          <span style="font-size:8.5px; font-weight:800; background:#1D4ED8; color:#FFF; padding:1px 5px; border-radius:4px;">LMV</span>
+        </div>
+        <div style="font-size:10.5px; font-weight:800; color:#0F172A; line-height:1.35;">
+          <div>DL No: <span style="color:#1D4ED8;">${dlNo}</span></div>
+          <div>Name: ${driverName}</div>
+        </div>
+        <div style="font-size:9px; font-weight:700; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(docRecord.fileName || 'DL Document')}</div>
+      </div>
+    `;
+  }
+
+  if (slotMeta.key === 'AADHAR') {
+    return `
+      <div style="${heightStyle} display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(180deg,#FFF7ED 0%,#FFFFFF 50%,#ECFDF5 100%); border-radius:8px; color:#0F172A;">
+        <div style="border-top:3px solid #F97316; border-bottom:2px solid #16A34A; padding:3px 0; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:9.5px; font-weight:900; color:#0F172A;">GOVERNMENT OF INDIA</span>
+          <span style="font-size:8.5px; font-weight:900; color:#DC2626;">AADHAAR</span>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:10.5px; font-weight:800; color:#334155;">${driverName}</div>
+          <div style="font-size:12.5px; font-weight:900; color:#0F172A; letter-spacing:0.04em; margin-top:2px;">${aadharNo}</div>
+        </div>
+        <div style="font-size:9px; font-weight:700; color:#475569; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(docRecord.fileName || 'Aadhar Card')}</div>
+      </div>
+    `;
+  }
+
+  return `
+    <div style="${heightStyle} display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(135deg,#EFF6FF 0%,#E0F2FE 100%); border-radius:8px; color:#0F172A;">
+      <div style="background:#1D63B8; color:#FFFFFF; padding:3px 7px; border-radius:5px; font-size:9px; font-weight:900; text-align:center;">POLICE VERIFICATION CERTIFICATE</div>
+      <div style="font-size:10.5px; font-weight:800; line-height:1.35;">
+        <div>Name: ${driverName}</div>
+        <div>ID: <span style="color:#15803D;">Verified On File</span></div>
+      </div>
+      <div style="font-size:9px; font-weight:700; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(docRecord.fileName || 'Verification File')}</div>
+    </div>
+  `;
 }
 
 function buildDriverDocsUploadPanelHtml(targetDriverId, docsList, isFormDraft = false) {
@@ -6863,74 +7955,215 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
 }
 
 function renderDriversSection() {
-  const header = renderModuleHeader('Driver Roster', 'Add Driver', 'openDriverModal()');
   const editingObj = state.drivers.find(d => d.id === state.editingDriverId) || {};
   const inlineForm = state.isFormOpen ? buildDriverFormHtml(editingObj, 'dr') : '';
 
-  const activeUploadDriver = state.drivers.find(d => d.id === state.selectedDriverDocUploadId) || state.drivers[0] || null;
-  const uploadSectionHtml = `
-    <div class="crm-white-card" id="driver-documents-upload-section" style="border:1.5px solid #93C5FD; margin-bottom:14px;">
-      <div class="card-header-line" style="margin-bottom:8px;">
-        <div class="card-title-group">
-          <div class="blue-icon-tile">&#128194;</div>
-          <div>
-            <div class="card-main-heading">Driver Documents Upload Section</div>
-            <div class="card-route-sub">Upload and manage Driver Selfie, Driving License (DL), Aadhar Card, and Police Verification / Badge documents directly in Driver Roster.</div>
-          </div>
-        </div>
+  const heroBar = `
+    <div class="dr-hero-bar">
+      <div class="dr-hero-crumbs">
+        <button type="button" class="dr-hero-home-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        </button>
+        <span>Driver Master</span>
+        <span style="opacity:0.75;">&rsaquo;</span>
+        <span>Driver Details</span>
       </div>
-      ${activeUploadDriver ? `
-        <div style="margin-top:8px;">
-          <label style="display:block; font-size:12px; font-weight:800; color:#334155; margin-bottom:5px;">Select Driver for Document Upload</label>
-          <select id="roster-upload-driver-select" onchange="selectDriverForDocUpload(this.value)" style="width:100%; max-width:420px; padding:9px 12px; border-radius:9px; border:1px solid #CBD5E1; font-size:13px; font-weight:700; color:#0F172A; background:#FFFFFF;">
-            ${state.drivers.map(d => `<option value="${escapeHtml(d.id)}" ${d.id === activeUploadDriver.id ? 'selected' : ''}>${escapeHtml(d.name || 'Unnamed Driver')} (${escapeHtml(d.phone || 'N/A')})</option>`).join('')}
-          </select>
-        </div>
-        ${buildDriverDocsUploadPanelHtml(activeUploadDriver.id, getDriverDocsListWeb(activeUploadDriver), false)}
-      ` : `
-        <div style="padding:12px; border-radius:10px; background:#EFF6FF; color:#1E293B; font-size:12.5px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-          <span>Add a driver first to upload Driving License (DL), Aadhar Card, Selfie Photo, and Badge documents.</span>
-          <button type="button" class="btn-blue-filled" onclick="openDriverModal()">+ Add Driver &amp; Upload Docs</button>
-        </div>
-      `}
+      <button type="button" class="dr-hero-add-btn" onclick="openDriverModal()">
+        <span>&#43;</span>
+        <span>Add Driver</span>
+      </button>
     </div>
   `;
 
   if (state.drivers.length === 0) {
-    return header + inlineForm + uploadSectionHtml + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved drivers yet. Click <strong>+ Add Driver</strong> at the top right to open the Driver Details form.</div>`;
+    return heroBar + inlineForm + `
+      <div class="dr-workspace-card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:17px; font-weight:800; color:#0F172A; margin-bottom:6px;">No Saved Drivers Yet</div>
+        <div style="font-size:13.5px; color:#475569; margin-bottom:16px;">Add your first driver to upload Selfie, Driving License (DL), Aadhar Card, and Police Verification documents and download their PDF dossier.</div>
+        <button type="button" class="dr-btn-primary" onclick="openDriverModal()">&#43; Add Driver &amp; Upload Docs</button>
+      </div>
+    `;
   }
-  return header + inlineForm + uploadSectionHtml + state.drivers.map(d => {
-    const driverDocs = getDriverDocsListWeb(d);
-    const summary = summarizeDriverDocsWeb(driverDocs);
-    const selfieText = d.selfiePhotoUri || summary.selfiePhotoUri || 'Not uploaded';
-    const docsText = d.documentsUploaded || summary.documentsUploaded || 'No documents uploaded';
+
+  const activeIdx = Math.max(0, state.drivers.findIndex(d => d.id === state.selectedDriverDocUploadId));
+  const activeDriver = state.drivers[activeIdx] || state.drivers[0];
+  const driverDocs = getDriverDocsListWeb(activeDriver);
+  const driverCode = getDriverCodeLabel(activeDriver, activeIdx);
+  const selfieDoc = driverDocs.find(doc => doc.docKey === 'SELFIE') || null;
+  const dlDoc = driverDocs.find(doc => doc.docKey === 'DL') || null;
+  const aadharDoc = driverDocs.find(doc => doc.docKey === 'AADHAR') || null;
+  const badgeDoc = driverDocs.find(doc => doc.docKey === 'BADGE') || null;
+
+  const avatarHtml = selfieDoc && selfieDoc.dataUrl && String(selfieDoc.dataUrl).startsWith('data:image/')
+    ? `<img src="${selfieDoc.dataUrl}" alt="${escapeHtml(activeDriver.name || 'Driver')}" />`
+    : `<span class="dr-avatar-initials">${escapeHtml((activeDriver.name || 'D').charAt(0).toUpperCase())}</span>`;
+
+  const uploadTilesHtml = DRIVER_DOC_UPLOAD_TYPES.map(t => {
+    const inputId = `roster-doc-input-${escapeHtml(activeDriver.id)}-${t.key}`;
     return `
-      <div class="crm-white-card">
-        <div class="card-header-line">
-          <div class="card-title-group">
-            <div class="blue-icon-tile">&#129706;</div>
-            <div>
-              <div class="card-main-heading">${escapeHtml(d.name)}</div>
-              <div class="card-route-sub">${escapeHtml(d.phone)} • Address: ${escapeHtml(d.address || 'N/A')}</div>
-            </div>
+      <label class="dr-upload-tile" for="${inputId}">
+        <span class="dr-upload-tile-icon">${getDriverDocSlotIconSvg(t.key)}</span>
+        <span>Upload ${escapeHtml(t.label)}</span>
+        <input type="file" id="${inputId}" accept="${t.accept}" style="display:none;" onchange="handleDriverDocFileUpload('${escapeHtml(activeDriver.id)}', '${t.key}', this, false)" />
+      </label>
+    `;
+  }).join('');
+
+  const docCardsHtml = DRIVER_DOC_UPLOAD_TYPES.map(slotMeta => {
+    const docRecord = driverDocs.find(doc => doc.docKey === slotMeta.key) || null;
+    const isUploaded = Boolean(docRecord);
+    return `
+      <div class="dr-doc-card">
+        <div class="dr-doc-card-head">
+          <div class="dr-doc-card-title-wrap">
+            <span class="dr-doc-card-icon">${getDriverDocSlotIconSvg(slotMeta.key)}</span>
+            <span class="dr-doc-card-title">${escapeHtml(slotMeta.label)}</span>
           </div>
-          <span class="status-badge green">${escapeHtml(d.status)}</span>
+          <div class="dr-doc-card-actions">
+            <button type="button" class="dr-circle-icon-btn" title="${isUploaded ? 'View Document' : 'Upload Document'}" onclick="previewDriverDocModal('${escapeHtml(activeDriver.id)}', '${slotMeta.key}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            ${isUploaded ? `
+              <button type="button" class="dr-circle-icon-btn danger" title="Remove Document" onclick="removeDriverUploadedDoc('${escapeHtml(activeDriver.id)}', '${escapeHtml(docRecord.id)}', false)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+              </button>
+            ` : ''}
+          </div>
         </div>
-        <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
-          <div>DL No: ${escapeHtml(d.licenseNumber || 'N/A')} • Aadhar: ${escapeHtml(d.aadharNumber || 'N/A')}</div>
-          <div>Selfie: ${escapeHtml(selfieText)}</div>
-          <div>Uploaded Documents (${driverDocs.length}): ${escapeHtml(docsText)}</div>
-          <div>Assigned Vehicle: ${escapeHtml(d.assignedVehicle || 'Unassigned')} (${escapeHtml(d.vehicleCategory || 'Sedan')})</div>
+        <div class="dr-uploaded-badge ${isUploaded ? '' : 'pending'}">
+          <span>${isUploaded ? '&#10003; Uploaded' : '&#9675; Pending'}</span>
         </div>
-        <div class="card-actions-row">
-          <button class="btn-outlined" onclick="selectDriverForDocUpload('${escapeHtml(d.id)}')">&#128194; Upload Docs</button>
-          <button class="btn-blue-filled" onclick="downloadSingleDriverDoc('${escapeHtml(d.id)}')">&#11015; Download Driver PDF</button>
-          <button class="btn-outlined" onclick="openDriverModal('${escapeHtml(d.id)}')">&#9998; Edit Driver</button>
-          <button class="btn-outlined danger" onclick="deleteDriver('${escapeHtml(d.id)}')">&#128465; Delete</button>
+        <div class="dr-doc-preview-frame">
+          ${renderDriverDocCardGraphicHtml(activeDriver, slotMeta, docRecord, false)}
         </div>
+        ${docRecord ? `<div class="dr-doc-filename-bar" title="${escapeHtml(docRecord.fileName || '')}">${escapeHtml(docRecord.fileName || slotMeta.label)}</div>` : ''}
       </div>
     `;
   }).join('');
+
+  const summaryStatusParts = [
+    `Selfie: ${selfieDoc ? 'Uploaded' : 'Not uploaded'}`,
+    `Driving License (DL): ${dlDoc ? 'Uploaded' : 'Not uploaded'}`,
+    `Aadhar Card: ${aadharDoc ? 'Uploaded' : 'Not uploaded'}`
+  ];
+  if (badgeDoc) {
+    summaryStatusParts.push('Police Verification / Badge: Uploaded');
+  }
+
+  const rosterSwitcherHtml = state.drivers.length > 1
+    ? `
+      <div class="dr-roster-switcher-card">
+        <div style="font-size:13.5px; font-weight:800; color:#0F172A;">All Fleet Drivers (${state.drivers.length})</div>
+        <div class="dr-roster-chips">
+          ${state.drivers.map((drv, idx) => `
+            <button type="button" class="dr-roster-pill ${drv.id === activeDriver.id ? 'active' : ''}" onclick="selectDriverForDocUpload('${escapeHtml(drv.id)}')">
+              <span>${escapeHtml(getDriverCodeLabel(drv, idx))}</span>
+              <span>•</span>
+              <span>${escapeHtml(drv.name || 'Unnamed')}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `
+    : '';
+
+  return heroBar + inlineForm + `
+    <div class="dr-workspace-card" id="driver-documents-upload-section">
+      <div class="dr-title-row">
+        <div class="dr-title-left">
+          <button type="button" class="dr-back-circle-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+          <h2 class="dr-page-heading">Driver Details</h2>
+        </div>
+      </div>
+
+      <div class="dr-profile-banner">
+        <div class="dr-avatar-box">${avatarHtml}</div>
+        <div>
+          <div class="dr-profile-name">${escapeHtml(activeDriver.name || 'Unnamed Driver')}</div>
+          <div class="dr-profile-phone-line">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0A66EE" stroke-width="2.2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span>${escapeHtml(activeDriver.phone || 'N/A')}</span>
+          </div>
+        </div>
+        <div class="dr-meta-divider"></div>
+        <div class="dr-meta-item">
+          <div class="dr-meta-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 14.5V21M3.6 9.5L9.7 11.2M20.4 9.5L14.3 11.2"/></svg>
+          </div>
+          <div>
+            <div class="dr-meta-label">Driver ID</div>
+            <div class="dr-meta-value">${escapeHtml(driverCode)}</div>
+          </div>
+        </div>
+        <div class="dr-meta-divider"></div>
+        <div class="dr-meta-item">
+          <div class="dr-meta-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </div>
+          <div>
+            <div class="dr-meta-label">Mobile</div>
+            <div class="dr-meta-value">${escapeHtml(activeDriver.phone || 'N/A')}</div>
+          </div>
+        </div>
+        <div>
+          <span class="dr-active-pill">&#10003; ${escapeHtml(activeDriver.status === 'Available' ? 'Active' : (activeDriver.status || 'Active'))}</span>
+        </div>
+      </div>
+
+      <div class="dr-selector-block">
+        <label class="dr-selector-label" for="roster-upload-driver-select">Select Driver for Document Upload</label>
+        <select id="roster-upload-driver-select" class="dr-driver-select" onchange="selectDriverForDocUpload(this.value)">
+          ${state.drivers.map(d => `<option value="${escapeHtml(d.id)}" ${d.id === activeDriver.id ? 'selected' : ''}>${escapeHtml(d.name || 'Unnamed Driver')} (${escapeHtml(d.phone || 'N/A')})</option>`).join('')}
+        </select>
+      </div>
+
+      <div class="dr-upload-tiles-grid">
+        ${uploadTilesHtml}
+      </div>
+
+      <h3 class="dr-docs-heading">Uploaded Driver Documents (${driverDocs.length})</h3>
+      <div class="dr-docs-grid">
+        ${docCardsHtml}
+      </div>
+
+      <div class="dr-summary-highlight-card">
+        <div class="dr-summary-top">
+          <div class="dr-summary-driver-left">
+            <div class="dr-summary-square-badge">${escapeHtml((activeDriver.name || 'D').charAt(0).toUpperCase())}</div>
+            <div>
+              <div class="dr-summary-name">${escapeHtml(activeDriver.name || 'Unnamed Driver')}</div>
+              <div class="dr-summary-contact">&#128222; ${escapeHtml(activeDriver.phone || 'N/A')} &nbsp;•&nbsp; Address: ${escapeHtml(activeDriver.address || 'N/A')}</div>
+            </div>
+          </div>
+          <span class="dr-active-pill">${escapeHtml(activeDriver.status || 'Available')}</span>
+        </div>
+        <div class="dr-summary-lines">
+          <div>DL No: ${escapeHtml(activeDriver.licenseNumber || 'N/A')} &nbsp;&bull;&nbsp; Aadhar: ${escapeHtml(activeDriver.aadharNumber || 'N/A')}</div>
+          <div>${summaryStatusParts.map(p => escapeHtml(p)).join(' &nbsp;&bull;&nbsp; ')}</div>
+          <div>Assigned Vehicle: ${escapeHtml(activeDriver.assignedVehicle || 'Unassigned')}${activeDriver.vehicleCategory ? ` (${escapeHtml(activeDriver.vehicleCategory)})` : ''}</div>
+        </div>
+      </div>
+
+      <div class="dr-bottom-actions-row">
+        <button type="button" class="dr-btn-outline" onclick="openDriverModal('${escapeHtml(activeDriver.id)}')">
+          <span>&#128194;</span>
+          <span>Upload Docs</span>
+        </button>
+        <button type="button" class="dr-btn-primary" onclick="downloadSingleDriverDoc('${escapeHtml(activeDriver.id)}')">
+          <span>&#11015;</span>
+          <span>Download Driver PDF</span>
+        </button>
+        <button type="button" class="dr-btn-outline" onclick="openDriverModal('${escapeHtml(activeDriver.id)}')">
+          <span>&#9998;</span>
+          <span>Edit Driver</span>
+        </button>
+        <button type="button" class="dr-btn-danger" onclick="deleteDriver('${escapeHtml(activeDriver.id)}')">
+          <span>&#128465;</span>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+  ` + rosterSwitcherHtml;
 }
 
 function openTripExpenseEditor(bookingId = null) {
@@ -9246,15 +10479,19 @@ function downloadFormEntry(formType, prefix = '') {
   if (formType === 'driver') {
     const p = prefix || 'dr';
     const dName = document.getElementById(`${p}-name`)?.value.trim() || 'Driver';
-    const rows = [
-      { label: 'Driver Full Name', value: dName },
-      { label: 'Mobile Number', value: document.getElementById(`${p}-phone`)?.value.trim() || 'N/A' },
-      { label: 'Residential Address', value: document.getElementById(`${p}-address`)?.value.trim() || 'N/A' },
-      { label: 'Driving License No.', value: document.getElementById(`${p}-lic`)?.value.trim() || 'N/A' },
-      { label: 'Aadhar Card No.', value: document.getElementById(`${p}-aadhar`)?.value.trim() || 'N/A' },
-      { label: 'Assigned Fleet Vehicle', value: document.getElementById(`${p}-veh`)?.value.trim() || 'Unassigned' }
-    ];
-    const sheetHtml = buildGenericAndroidSheetHtml('DRIVER ROSTER RECORD', dName, 'Driver Verification & Assignment Sheet', rows, dName);
+    const draftDriver = {
+      id: state.editingDriverId || 'draft',
+      name: dName,
+      phone: document.getElementById(`${p}-phone`)?.value.trim() || 'N/A',
+      address: document.getElementById(`${p}-address`)?.value.trim() || 'N/A',
+      licenseNumber: document.getElementById(`${p}-lic`)?.value.trim() || 'N/A',
+      aadharNumber: document.getElementById(`${p}-aadhar`)?.value.trim() || 'N/A',
+      assignedVehicle: document.getElementById(`${p}-veh`)?.value.trim() || 'Unassigned',
+      vehicleCategory: 'Sedan',
+      status: 'Available'
+    };
+    const draftDocs = Array.isArray(state.driverFormDraftDocs) ? state.driverFormDraftDocs : [];
+    const sheetHtml = buildDriverPdfSheetHtml(draftDriver, draftDocs, getDriverCodeLabel(draftDriver));
     triggerStandaloneDocDownload(`Driver_${dName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`, `Driver Sheet - ${dName}`, sheetHtml);
     openPreviewSheetModal(`Driver Record — ${dName}`, sheetHtml, `Driver_${dName}.pdf`);
     return;
@@ -9352,21 +10589,89 @@ function downloadSingleLeadDoc(leadId) {
   openPreviewSheetModal(`Customer Lead — ${l.clientName}`, sheetHtml, `Lead_Entry_${l.clientName}.pdf`);
 }
 
+function buildDriverPdfSheetHtml(driverObj, docsList, codeLabel) {
+  const d = driverObj || {};
+  const docs = Array.isArray(docsList) ? docsList : [];
+  const findDoc = key => docs.find(item => item.docKey === key) || null;
+  const selfie = findDoc('SELFIE');
+  const dl = findDoc('DL');
+  const aadhar = findDoc('AADHAR');
+  const badge = findDoc('BADGE');
+
+  const formatDocRow = (docItem, extraPrefix = '') => {
+    if (!docItem) return `${extraPrefix ? extraPrefix + ' | ' : ''}Not Uploaded`;
+    const parts = [];
+    if (extraPrefix) parts.push(extraPrefix);
+    parts.push(`Uploaded (${docItem.fileName || 'File'})`);
+    if (docItem.uploadedAt) parts.push(docItem.uploadedAt);
+    return parts.join(' • ');
+  };
+
+  const rows = [
+    { label: 'Driver ID & Name', value: `${escapeHtml(codeLabel || 'DRV001')} — ${escapeHtml(d.name || 'N/A')}` },
+    { label: 'Driver Mobile & Status', value: `${escapeHtml(d.phone || 'N/A')} (${escapeHtml(d.status || 'Available')})` },
+    { label: 'Residential Address', value: escapeHtml(d.address || 'N/A') },
+    { label: 'Assigned Vehicle', value: `${escapeHtml(d.assignedVehicle || 'Unassigned')}${d.vehicleCategory ? ` (${escapeHtml(d.vehicleCategory)})` : ''}` },
+    { label: 'Driver Selfie / Photo', value: escapeHtml(formatDocRow(selfie)) },
+    { label: 'Driving License (DL)', value: escapeHtml(formatDocRow(dl, d.licenseNumber ? `DL: ${d.licenseNumber}` : '')) },
+    { label: 'Aadhar Card', value: escapeHtml(formatDocRow(aadhar, d.aadharNumber ? `No: ${d.aadharNumber}` : '')) },
+    { label: 'Police Verification / Badge', value: escapeHtml(formatDocRow(badge)) }
+  ];
+
+  const baseSheet = buildGenericAndroidSheetHtml('DRIVER ROSTER & DOCUMENTS', d.name || 'Driver', 'Driver Verification, Duty Roster & Uploaded Documents', rows, d.name || '');
+
+  const docCardsHtml = DRIVER_DOC_UPLOAD_TYPES.map(slotMeta => {
+    const docItem = findDoc(slotMeta.key);
+    const statusLabel = docItem ? 'Uploaded' : 'Pending';
+    const subInfo = slotMeta.key === 'DL'
+      ? `DL No: ${d.licenseNumber || 'N/A'} | ${d.name || 'Driver'}`
+      : slotMeta.key === 'AADHAR'
+      ? `Aadhar No: ${d.aadharNumber || 'N/A'} | ${d.name || 'Driver'}`
+      : slotMeta.key === 'SELFIE'
+      ? `Driver Photo | ${d.name || 'Driver'}`
+      : `Verification | ${d.name || 'Driver'}`;
+    const fileLabel = docItem ? `${docItem.fileName || 'Document'}${docItem.uploadedAt ? ' (' + docItem.uploadedAt + ')' : ''}` : '';
+    const previewHtml = docItem && docItem.dataUrl && String(docItem.dataUrl).startsWith('data:image/')
+      ? `<img src="${docItem.dataUrl}" alt="${escapeHtml(slotMeta.label)}" />`
+      : renderDriverDocCardGraphicHtml(d, slotMeta, docItem, false);
+
+    return `
+      <div class="ati-driver-doc-card" data-doc-title="${escapeHtml(slotMeta.label)}" data-doc-status="${statusLabel}" data-doc-file="${escapeHtml(fileLabel)}" data-doc-sub="${escapeHtml(subInfo)}">
+        <div class="ati-driver-doc-card-head">
+          <span>${escapeHtml(slotMeta.label)}</span>
+          <span class="ati-driver-doc-status ${docItem ? '' : 'pending'}">${docItem ? '&#10003; Uploaded' : 'Pending'}</span>
+        </div>
+        <div class="ati-driver-doc-preview">
+          ${previewHtml}
+        </div>
+        <div style="font-size:11px; font-weight:700; color:#475569;">${escapeHtml(fileLabel || subInfo)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const docsGalleryBlock = `
+    <div class="ati-driver-docs-section">
+      <div class="ati-driver-docs-title">UPLOADED DRIVER DOCUMENTS (${docs.length} ATTACHED)</div>
+      <div class="ati-driver-docs-grid">
+        ${docCardsHtml}
+      </div>
+    </div>
+  `;
+
+  return baseSheet.replace(/<\/div>\s*$/, docsGalleryBlock + '\n</div>');
+}
+
 function downloadSingleDriverDoc(drvId) {
   const d = state.drivers.find(x => x.id === drvId);
   if (!d) return;
-  const rows = [
-    { label: 'Driver Full Name', value: d.name || 'N/A' },
-    { label: 'Driver Mobile', value: d.phone || 'N/A' },
-    { label: 'Residential Address', value: d.address || 'N/A' },
-    { label: 'Driving License No.', value: d.licenseNumber || 'N/A' },
-    { label: 'Aadhar Card No.', value: d.aadharNumber || 'N/A' },
-    { label: 'Assigned Vehicle', value: `${d.assignedVehicle || 'Unassigned'} (${d.vehicleCategory || 'Sedan'})` },
-    { label: 'Duty Status', value: d.status || 'Available' }
-  ];
-  const sheetHtml = buildGenericAndroidSheetHtml('DRIVER ROSTER RECORD', d.name, 'Driver Verification & Duty Roster', rows, d.name);
-  triggerStandaloneDocDownload(`Driver_${d.name.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Driver - ${d.name}`, sheetHtml);
-  openPreviewSheetModal(`Driver Sheet — ${d.name}`, sheetHtml, `Driver_${d.name}.html`);
+  const docsList = getDriverDocsListWeb(d);
+  const codeLabel = getDriverCodeLabel(d);
+  const sheetHtml = buildDriverPdfSheetHtml(d, docsList, codeLabel);
+  const safeFile = `Driver_${(d.name || 'Driver').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+  triggerStandaloneDocDownload(safeFile, `Driver - ${d.name}`, sheetHtml, {
+    fileKey: `driver-profile-pdf:${d.id}`
+  });
+  openPreviewSheetModal(`Driver Sheet & Documents — ${d.name}`, sheetHtml, safeFile);
 }
 
 function downloadSingleTripExpenseDoc(bookingId) {
@@ -10250,23 +11555,47 @@ function openVehicleModal(vehId = null, isMaint = false) {
 
 function submitVehicleForm(e, existingId, prefix = 'vh') {
   e.preventDefault();
+  const prevVehicle = existingId ? state.vehicles.find(v => v.id === existingId) : null;
+  const serviceDateVal = isoDateToDdMmYyyy(document.getElementById(`${prefix}-srv-date`).value.trim());
+  const serviceKmVal = Number(document.getElementById(`${prefix}-srv-km`).value) || 0;
+  const maintCostVal = Number(document.getElementById(`${prefix}-cost`).value) || 0;
+  const noteVal = document.getElementById(`${prefix}-next-note`).value.trim();
+
+  let serviceHistory = prevVehicle && Array.isArray(prevVehicle.serviceHistory)
+    ? prevVehicle.serviceHistory.slice()
+    : [];
+  if (!prevVehicle && (serviceDateVal || maintCostVal > 0 || noteVal || serviceKmVal > 0)) {
+    serviceHistory = [{
+      id: 'srv_' + Date.now(),
+      serviceDate: serviceDateVal || todayDdMmYyyy(),
+      odometerKm: serviceKmVal || (Number(document.getElementById(`${prefix}-run-km`).value) || 0),
+      serviceDetails: 'General Service (Oil, Filters, Checkup)',
+      cost: maintCostVal,
+      note: noteVal
+    }];
+  }
+
+  const newId = existingId || ('vh_' + Date.now());
   const payload = {
-    id: existingId || ('vh_' + Date.now()),
+    ...(prevVehicle || {}),
+    id: newId,
     registrationNumber: document.getElementById(`${prefix}-reg`).value.trim(),
     modelName: document.getElementById(`${prefix}-model`).value.trim(),
     manufacturingYear: document.getElementById(`${prefix}-year`).value.trim(),
     category: document.getElementById(`${prefix}-category`).value,
     presentRunningKilometers: Number(document.getElementById(`${prefix}-run-km`).value) || 0,
-    serviceDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-srv-date`).value.trim()),
-    serviceKilometers: Number(document.getElementById(`${prefix}-srv-km`).value) || 0,
+    serviceDate: serviceDateVal,
+    serviceKilometers: serviceKmVal,
     nextServiceDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-next-date`).value.trim()),
     nextServiceKilometers: Number(document.getElementById(`${prefix}-next-km`).value) || 0,
-    maintenanceCost: Number(document.getElementById(`${prefix}-cost`).value) || 0,
+    maintenanceCost: maintCostVal,
     insuranceDetails: document.getElementById(`${prefix}-ins`).value.trim(),
     insuranceExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-ins-exp`).value.trim()),
     fitnessExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-fit-exp`).value.trim()),
     pollutionExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-pol-exp`).value.trim()),
-    partsChanged: document.getElementById(`${prefix}-next-note`).value.trim(),
+    partsChanged: noteVal,
+    serviceHistory,
+    vehicleDocs: (prevVehicle && prevVehicle.vehicleDocs) ? prevVehicle.vehicleDocs : {},
     status: 'Available'
   };
 
@@ -10275,7 +11604,9 @@ function submitVehicleForm(e, existingId, prefix = 'vh') {
   } else {
     state.vehicles.unshift(payload);
   }
+  state.selectedVehicleId = newId;
   state.editingVehicleId = null;
+  state.editingMaintenanceRecordId = null;
   state.isFormOpen = false;
   saveUserData();
   closeModal();
@@ -10284,6 +11615,10 @@ function submitVehicleForm(e, existingId, prefix = 'vh') {
 
 function deleteVehicle(id) {
   state.vehicles = state.vehicles.filter(v => v.id !== id);
+  if (state.selectedVehicleId === id) {
+    state.selectedVehicleId = state.vehicles[0] ? state.vehicles[0].id : null;
+  }
+  state.editingMaintenanceRecordId = null;
   saveUserData();
   renderApp();
 }
