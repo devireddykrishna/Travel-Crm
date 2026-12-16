@@ -19,6 +19,7 @@ export type LeadSource = 'Website' | 'Phone' | 'Corporate' | 'Referral';
 export type NavSection =
   | 'dashboard'
   | 'bookings'
+  | 'invoices'
   | 'drivers'
   | 'vehicles'
   | 'leads'

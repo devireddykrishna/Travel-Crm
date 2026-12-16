@@ -4,17 +4,35 @@ import type { OperatorSession } from '../types/crm';
 export function LoginScreen({
   agencyName,
   onSignIn,
+  onGoogleSignIn,
 }: {
   agencyName: string;
   onSignIn: (email: string, displayName: string, role: OperatorSession['role']) => void;
+  onGoogleSignIn: () => Promise<void>;
 }) {
   const [role, setRole] = useState<OperatorSession['role']>('Tenant Operator');
   const [displayName, setDisplayName] = useState('Fleet Operator');
   const [email, setEmail] = useState('operator@fleetcrm.local');
+  const [authError, setAuthError] = useState<string>('');
+  const [signingIn, setSigningIn] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSignIn(email, displayName, role);
+  };
+
+  const handleGoogleClick = async () => {
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      await onGoogleSignIn();
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : 'Google Sign-In could not be completed.',
+      );
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   return (
@@ -27,7 +45,38 @@ export function LoginScreen({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+        <div className="mt-6 space-y-4">
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => void handleGoogleClick()}
+            className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-md transition-colors cursor-pointer"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+              />
+            </svg>
+            {signingIn ? 'Signing in...' : 'Sign in with Google'}
+          </button>
+
+          {authError && (
+            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2">
+              {authError}
+            </p>
+          )}
+
+          <div className="relative flex py-1 items-center">
+            <div className="flex-grow border-t border-slate-200" />
+            <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-slate-400">
+              or continue locally
+            </span>
+            <div className="flex-grow border-t border-slate-200" />
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-5">
           <div>
             <span className="block text-xs font-medium text-slate-700 mb-2">
               Workspace Access Mode
@@ -86,10 +135,6 @@ export function LoginScreen({
               Open {agencyName}
             </button>
           </div>
-
-          <p className="text-xs text-slate-500 text-center">
-            Workspace data persists locally in this browser session.
-          </p>
         </form>
       </div>
     </div>

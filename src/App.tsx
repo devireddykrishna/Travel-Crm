@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell';
 import { LoginScreen } from './components/LoginScreen';
 import { DashboardOverview } from './components/DashboardOverview';
 import { BookingsSection } from './components/BookingsSection';
+import { InvoicesSection } from './components/InvoicesSection';
 import { DriversSection } from './components/DriversSection';
 import { VehiclesSection } from './components/VehiclesSection';
 import { LeadsSection } from './components/LeadsSection';
@@ -27,6 +28,7 @@ export function App() {
       <LoginScreen
         agencyName={store.workspace.agencyName}
         onSignIn={store.signInOperator}
+        onGoogleSignIn={store.signInWithGoogleAccount}
       />
     );
   }
@@ -42,6 +44,7 @@ export function App() {
   const primaryActionBySection: Partial<Record<NavSection, { label: string; action: () => void }>> = {
     dashboard: { label: 'New Booking', action: () => triggerCreateIn('bookings') },
     bookings: { label: 'New Booking', action: () => triggerCreateIn('bookings') },
+    invoices: { label: 'Generate New Invoice', action: () => triggerCreateIn('invoices') },
     drivers: { label: 'Add Driver', action: () => triggerCreateIn('drivers') },
     vehicles: { label: 'Add Vehicle', action: () => triggerCreateIn('vehicles') },
     leads: { label: 'Add Lead', action: () => triggerCreateIn('leads') },
@@ -72,6 +75,8 @@ export function App() {
       }}
       primaryActionLabel={currentAction?.label}
       onPrimaryAction={currentAction?.action}
+      isCloudAuthenticated={store.isCloudAuthenticated}
+      onGoogleSignIn={store.signInWithGoogleAccount}
       onSignOut={store.signOutOperator}
     >
       {bannerNotice && (
@@ -111,6 +116,19 @@ export function App() {
           customers={store.customers}
           workspace={store.workspace}
           externalCreateTrigger={triggerFor('bookings')}
+          onSave={store.saveBooking}
+          onDelete={store.deleteBooking}
+        />
+      )}
+
+      {activeSection === 'invoices' && (
+        <InvoicesSection
+          bookings={store.bookings}
+          drivers={store.drivers}
+          vehicles={store.vehicles}
+          customers={store.customers}
+          workspace={store.workspace}
+          externalCreateTrigger={triggerFor('invoices')}
           onSave={store.saveBooking}
           onDelete={store.deleteBooking}
         />

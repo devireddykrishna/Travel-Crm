@@ -73,10 +73,30 @@ jobs:
             fi
           fi
 
-          if [[ -n "${GOOGLE_SERVICES_JSON:-}" ]] && [[ ! -f app/google-services.json ]]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Wrote android/app/google-services.json from secret"
+          if [[ ! -f app/google-services.json ]]; then
+            if [[ -z "${GOOGLE_SERVICES_JSON:-}" ]]; then
+              echo "::error::Missing android/app/google-services.json and GOOGLE_SERVICES_JSON secret is not set. Add GOOGLE_SERVICES_JSON (raw JSON or base64-encoded) in GitHub repository Settings -> Secrets and variables -> Actions so the Google Services plugin can generate R.string.default_web_client_id."
+              exit 1
+            fi
+            python3 -c 'import base64, json, os; raw = os.environ["GOOGLE_SERVICES_JSON"].strip(); decoded = raw if raw.startswith("{") else base64.b64decode(raw, validate=False).decode("utf-8"); data = json.loads(decoded); open("app/google-services.json", "w", encoding="utf-8").write(json.dumps(data, indent=2))'
+            echo "Decoded GOOGLE_SERVICES_JSON into android/app/google-services.json"
           fi
+
+          python3 -c '
+          import json, sys
+          expected_pkg = "com.aistudio.travelcrm.vxqplm"
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          matching = [c for c in data.get("client", []) if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_pkg]
+          if not matching:
+              sys.stderr.write(f"::error::android/app/google-services.json does not contain package_name {expected_pkg}.\n")
+              sys.exit(1)
+          has_web_client = any(o.get("client_type") == 3 and o.get("client_id") for c in matching for o in c.get("oauth_client", []))
+          if not has_web_client:
+              sys.stderr.write("::error::Matching client in android/app/google-services.json has no Web OAuth client (client_type == 3); default_web_client_id cannot be generated.\n")
+              sys.exit(1)
+          print(f"Verified android/app/google-services.json for {expected_pkg} (Web OAuth client_type=3 present)")
+          '
 
           if [[ ! -f debug.keystore ]]; then
             if [[ -n "${DEBUG_KEYSTORE_BASE64:-}" ]]; then
@@ -103,7 +123,14 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          if ! grep -rn 'name="default_web_client_id"' app/build/generated/res/; then
+            echo "::error::Google Services plugin did not generate default_web_client_id in app/build/generated/res/"
+            exit 1
+          fi
+          echo "Verified generated resource default_web_client_id"
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4

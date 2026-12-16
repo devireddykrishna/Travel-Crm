@@ -71,3 +71,18 @@ export function getExpiryState(dateStr?: string, daysThreshold = 30): ExpiryStat
   if (diffDays <= daysThreshold) return 'soon';
   return 'ok';
 }
+
+export function formatInvoiceNumber(
+  bookingId: string,
+  tripDate: string,
+  prefix = 'INV',
+): string {
+  const cleanPrefix = (prefix || 'INV').trim().toUpperCase();
+  const year = /^\d{4}-\d{2}-\d{2}$/.test(tripDate)
+    ? tripDate.slice(0, 4)
+    : String(new Date().getFullYear());
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(tripDate) ? tripDate.slice(8, 10) : '';
+  const tail = bookingId.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || '0001';
+  return day ? `${cleanPrefix}-${year}-${tail}-${day}` : `${cleanPrefix}-${year}-${tail}`;
+}
+

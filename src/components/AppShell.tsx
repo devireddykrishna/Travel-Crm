@@ -4,6 +4,7 @@ import {
   CalendarRange,
   CarFront,
   CreditCard,
+  FileText,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -26,6 +27,7 @@ interface NavItem {
 const SECTION_TITLES: Record<NavSection, string> = {
   dashboard: 'Command Center',
   bookings: 'Bookings & GST Billing',
+  invoices: 'Invoices History',
   drivers: 'Drivers Roster',
   vehicles: 'Fleet & Maintenance',
   leads: 'Leads Pipeline',
@@ -43,6 +45,8 @@ export function AppShell({
   counts,
   primaryActionLabel,
   onPrimaryAction,
+  isCloudAuthenticated,
+  onGoogleSignIn,
   onSignOut,
   children,
 }: {
@@ -60,6 +64,8 @@ export function AppShell({
   };
   primaryActionLabel?: string;
   onPrimaryAction?: () => void;
+  isCloudAuthenticated?: boolean;
+  onGoogleSignIn?: () => Promise<void>;
   onSignOut: () => void;
   children: React.ReactNode;
 }) {
@@ -68,6 +74,7 @@ export function AppShell({
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'bookings', label: 'Bookings & GST', count: counts.bookings, icon: CalendarRange },
+    { id: 'invoices', label: 'Invoices History', count: counts.bookings, icon: FileText },
     { id: 'drivers', label: 'Drivers Roster', count: counts.drivers, icon: Users },
     { id: 'vehicles', label: 'Fleet Vehicles', count: counts.vehicles, icon: CarFront },
     { id: 'leads', label: 'Leads Pipeline', count: counts.leads, icon: UserPlus },
@@ -124,18 +131,27 @@ export function AppShell({
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-200">
+      <div className="p-4 border-t border-slate-200 space-y-2">
         <div className="text-xs font-medium text-slate-900 truncate">{session.displayName}</div>
-        <div className="mt-0.5 text-xs text-slate-500 truncate">
-          {session.role} · {workspace.subPlanName}
+        <div className="text-xs text-slate-500 truncate">
+          {isCloudAuthenticated ? session.email : `${session.role} · ${workspace.subPlanName}`}
         </div>
+        {!isCloudAuthenticated && onGoogleSignIn && (
+          <button
+            type="button"
+            onClick={() => void onGoogleSignIn()}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Sign in with Google
+          </button>
+        )}
         <button
           type="button"
           onClick={onSignOut}
-          className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
         >
           <LogOut className="w-3.5 h-3.5" />
-          Switch Account
+          {isCloudAuthenticated ? 'Sign Out' : 'Switch Account'}
         </button>
       </div>
     </div>

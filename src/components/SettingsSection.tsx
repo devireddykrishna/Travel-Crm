@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Upload } from 'lucide-react';
 import type { WorkspaceProfile } from '../types/crm';
 import { formatINR } from '../utils/formatters';
@@ -22,6 +22,10 @@ export function SettingsSection({
   const [form, setForm] = useState<WorkspaceProfile>(workspace);
   const [feedback, setFeedback] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setForm(workspace);
+  }, [workspace]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

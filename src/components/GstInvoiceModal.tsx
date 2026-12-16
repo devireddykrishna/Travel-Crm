@@ -1,6 +1,11 @@
 import { Printer, X } from 'lucide-react';
 import type { Booking, WorkspaceProfile } from '../types/crm';
-import { formatDateDisplay, formatINR, formatNumber } from '../utils/formatters';
+import {
+  formatDateDisplay,
+  formatINR,
+  formatInvoiceNumber,
+  formatNumber,
+} from '../utils/formatters';
 
 export function GstInvoiceModal({
   booking,
@@ -13,7 +18,7 @@ export function GstInvoiceModal({
 }) {
   if (!booking) return null;
 
-  const invoiceNumber = `${workspace.invoicePrefix || 'INV'}-${booking.id.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase()}`;
+  const invoiceNumber = formatInvoiceNumber(booking.id, booking.tripDate, workspace.invoicePrefix);
   const halfGst = Math.round(booking.gstAmount / 2);
   const otherHalfGst = booking.gstAmount - halfGst;
   const halfRate = (booking.gstPercent || 0) / 2;
