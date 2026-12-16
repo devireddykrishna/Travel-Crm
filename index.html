@@ -1,12 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./public/index.html" />
-  <title>FleetCRM — Redirecting to Login</title>
-</head>
-<body>
-  <p>Redirecting to <a href="./public/index.html">FleetCRM Tenant Login</a> &middot; <a href="./public/master-admin/index.html">Master Admin Login</a></p>
-  <script>window.location.replace('./public/index.html');</script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FleetCRM — Travel CRM &amp; Admin Operations Command Center</title>
+    <meta
+      name="description"
+      content="Travel CRM and Admin Operations Command Center for real-time fleet performance, bookings, revenue metrics, GST billing, and driver management."
+    />
+    <meta property="og:title" content="FleetCRM — Travel CRM &amp; Admin Operations Command Center" />
+    <meta
+      property="og:description"
+      content="Travel CRM and Admin Operations Command Center for real-time fleet performance, bookings, revenue metrics, GST billing, and driver management."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
