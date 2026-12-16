@@ -95,7 +95,7 @@ export function DashboardOverview({
             {workspace.agencyName}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            GSTIN <span className="font-mono text-slate-700">{workspace.agencyGstin}</span>
+            GSTIN <span className="font-mono text-slate-700">{workspace.agencyGstin || 'Not Configured'}</span>
             <span aria-hidden="true" className="mx-2">·</span>
             Default GST {workspace.defaultGstPercent}%
             <span aria-hidden="true" className="mx-2">·</span>

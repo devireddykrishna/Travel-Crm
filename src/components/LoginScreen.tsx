@@ -9,8 +9,8 @@ export function LoginScreen({
   onSignIn: (email: string, displayName: string, role: OperatorSession['role']) => void;
 }) {
   const [role, setRole] = useState<OperatorSession['role']>('Tenant Operator');
-  const [displayName, setDisplayName] = useState('Krishna Devireddy');
-  const [email, setEmail] = useState('ops@kaveritravels.example.in');
+  const [displayName, setDisplayName] = useState('Fleet Operator');
+  const [email, setEmail] = useState('operator@fleetcrm.local');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

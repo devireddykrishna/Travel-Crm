@@ -10,7 +10,42 @@ import type {
 
 const nowIso = '2026-12-15T10:30:00.000Z';
 const nowMs = 1797330600000;
-export const DEFAULT_UID = 'tenant_bengaluru_fleet';
+export const DEFAULT_UID = 'tenant_workspace';
+
+export const EMPTY_WORKSPACE: WorkspaceProfile = {
+  userId: DEFAULT_UID,
+  agencyName: 'FleetCRM Workspace',
+  agencyGstin: '',
+  defaultGstPercent: 5,
+  companyName: '',
+  businessType: 'Travel & Fleet Operator',
+  fleetSize: '',
+  website: '',
+  ownerName: '',
+  ownerDesignation: '',
+  ownerPhone: '',
+  companyAddress: '',
+  city: '',
+  state: '',
+  pincode: '',
+  mobileNumber: '',
+  alternatePhone: '',
+  businessEmail: '',
+  whatsappNumber: '',
+  panNumber: '',
+  invoicePrefix: 'INV',
+  subPlanId: 'STANDARD',
+  subPlanName: 'Standard Plan',
+  subPriceInr: 0,
+  subIsTrial: true,
+  subCouponCode: '',
+  subActivatedAtMillis: nowMs,
+  subExpiresAtMillis: nowMs + 86400000 * 30,
+  version: 1,
+  clientUpdatedAtMs: nowMs,
+  createdAt: nowIso,
+  updatedAt: nowIso,
+};
 
 export const SEED_WORKSPACE: WorkspaceProfile = {
   userId: DEFAULT_UID,

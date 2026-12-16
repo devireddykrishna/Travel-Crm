@@ -11,6 +11,7 @@ import type {
 } from '../types/crm';
 import {
   DEFAULT_UID,
+  EMPTY_WORKSPACE,
   SEED_BOOKINGS,
   SEED_CUSTOMERS,
   SEED_DRIVERS,
@@ -23,15 +24,26 @@ import { generateId, todayISO } from '../utils/formatters';
 import { type ExportBundle, planSafeMigration } from '../utils/syncCore';
 
 const STORAGE_KEYS = {
-  bookings: 'fleetcrm_v1_bookings',
-  drivers: 'fleetcrm_v1_drivers',
-  vehicles: 'fleetcrm_v1_vehicles',
-  leads: 'fleetcrm_v1_leads',
-  customers: 'fleetcrm_v1_customers',
-  payments: 'fleetcrm_v1_payments',
-  workspace: 'fleetcrm_v1_workspace',
-  session: 'fleetcrm_v1_session',
+  bookings: 'fleetcrm_v2_bookings',
+  drivers: 'fleetcrm_v2_drivers',
+  vehicles: 'fleetcrm_v2_vehicles',
+  leads: 'fleetcrm_v2_leads',
+  customers: 'fleetcrm_v2_customers',
+  payments: 'fleetcrm_v2_payments',
+  workspace: 'fleetcrm_v2_workspace',
+  session: 'fleetcrm_v2_session',
 };
+
+const LEGACY_KEYS = [
+  'fleetcrm_v1_bookings',
+  'fleetcrm_v1_drivers',
+  'fleetcrm_v1_vehicles',
+  'fleetcrm_v1_leads',
+  'fleetcrm_v1_customers',
+  'fleetcrm_v1_payments',
+  'fleetcrm_v1_workspace',
+  'fleetcrm_v1_session',
+];
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -53,35 +65,43 @@ function writeStorage<T>(key: string, value: T): void {
 
 const DEFAULT_SESSION: OperatorSession = {
   uid: DEFAULT_UID,
-  email: 'ops@kaveritravels.example.in',
-  displayName: 'Krishna Devireddy',
+  email: 'operator@fleetcrm.local',
+  displayName: 'Fleet Operator',
   role: 'Tenant Operator',
 };
 
 export function useCrmStore() {
+  useEffect(() => {
+    try {
+      for (const k of LEGACY_KEYS) localStorage.removeItem(k);
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }, []);
+
   const [session, setSession] = useState<OperatorSession | null>(() =>
     readStorage<OperatorSession | null>(STORAGE_KEYS.session, DEFAULT_SESSION),
   );
   const [workspace, setWorkspace] = useState<WorkspaceProfile>(() =>
-    readStorage<WorkspaceProfile>(STORAGE_KEYS.workspace, SEED_WORKSPACE),
+    readStorage<WorkspaceProfile>(STORAGE_KEYS.workspace, EMPTY_WORKSPACE),
   );
   const [bookings, setBookings] = useState<Booking[]>(() =>
-    readStorage<Booking[]>(STORAGE_KEYS.bookings, SEED_BOOKINGS),
+    readStorage<Booking[]>(STORAGE_KEYS.bookings, []),
   );
   const [drivers, setDrivers] = useState<Driver[]>(() =>
-    readStorage<Driver[]>(STORAGE_KEYS.drivers, SEED_DRIVERS),
+    readStorage<Driver[]>(STORAGE_KEYS.drivers, []),
   );
   const [vehicles, setVehicles] = useState<Vehicle[]>(() =>
-    readStorage<Vehicle[]>(STORAGE_KEYS.vehicles, SEED_VEHICLES),
+    readStorage<Vehicle[]>(STORAGE_KEYS.vehicles, []),
   );
   const [leads, setLeads] = useState<Lead[]>(() =>
-    readStorage<Lead[]>(STORAGE_KEYS.leads, SEED_LEADS),
+    readStorage<Lead[]>(STORAGE_KEYS.leads, []),
   );
   const [customers, setCustomers] = useState<Customer[]>(() =>
-    readStorage<Customer[]>(STORAGE_KEYS.customers, SEED_CUSTOMERS),
+    readStorage<Customer[]>(STORAGE_KEYS.customers, []),
   );
   const [payments, setPayments] = useState<PaymentRecord[]>(() =>
-    readStorage<PaymentRecord[]>(STORAGE_KEYS.payments, SEED_PAYMENTS),
+    readStorage<PaymentRecord[]>(STORAGE_KEYS.payments, []),
   );
 
   useEffect(() => {
