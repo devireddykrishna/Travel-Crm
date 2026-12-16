@@ -1,0 +1,461 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net - Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidVehicleCategory(cat) {
+      return cat is string && cat in ['Sedan', 'Sedans', 'Compact SUV', 'Compact SUVs', 'SUV', 'SUVs', 'Tourist Traveller', 'Tourist Travellers'];
+    }
+
+    function isValidSyncMeta(data) {
+      return (!('version' in data) || (data.version is int && data.version >= 0 && data.version <= 10000000)) &&
+             (!('clientUpdatedAtMs' in data) || (data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 && data.clientUpdatedAtMs <= 9999999999999));
+    }
+
+    function isValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimestampsOnUpdate(data, oldData) {
+      return data.createdAt == oldData.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 1. Booking Validation Blueprint
+    function isValidBooking(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'customerName', 'customerPhone', 'pickupLocation', 'dropLocation',
+               'vehicleCategory', 'vehicleNumber', 'driverName', 'tripStatus', 'paymentStatus',
+               'paymentChannel', 'baseAmount', 'gstAmount', 'totalAmount', 'expenseAmount',
+               'distanceKm', 'tripDate', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'customerName', 'companyName', 'customerAddress', 'customerPhone',
+               'pickupLocation', 'dropLocation', 'tripPackage', 'pickupTime',
+               'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone',
+               'tripStatus', 'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
+               'parkingCharges', 'gstPercent', 'gstAmount', 'totalAmount', 'expenseAmount',
+               'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
+               'distanceKm', 'tripDate', 'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.customerName is string && data.customerName.size() <= 100 &&
+             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 100)) &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 250)) &&
+             data.customerPhone is string && data.customerPhone.size() <= 30 &&
+             data.pickupLocation is string && data.pickupLocation.size() <= 150 &&
+             data.dropLocation is string && data.dropLocation.size() <= 150 &&
+             (!('tripPackage' in data) || (data.tripPackage is string && data.tripPackage.size() <= 80)) &&
+             (!('pickupTime' in data) || (data.pickupTime is string && data.pickupTime.size() <= 20)) &&
+             isValidVehicleCategory(data.vehicleCategory) &&
+             (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 100)) &&
+             data.vehicleNumber is string && data.vehicleNumber.size() <= 30 &&
+             data.driverName is string && data.driverName.size() <= 100 &&
+             (!('driverPhone' in data) || (data.driverPhone is string && data.driverPhone.size() <= 30)) &&
+             data.tripStatus is string && data.tripStatus in ['Active', 'Completed', 'Cancelled'] &&
+             data.paymentStatus is string && data.paymentStatus in ['Paid', 'Pending'] &&
+             data.paymentChannel is string && data.paymentChannel.size() <= 50 &&
+             data.baseAmount is int && data.baseAmount >= 0 && data.baseAmount <= 100000000 &&
+             (!('tollCharges' in data) || (data.tollCharges is int && data.tollCharges >= 0 && data.tollCharges <= 100000000)) &&
+             (!('parkingCharges' in data) || (data.parkingCharges is int && data.parkingCharges >= 0 && data.parkingCharges <= 100000000)) &&
+             (!('gstPercent' in data) || (data.gstPercent is int && data.gstPercent >= 0 && data.gstPercent <= 28)) &&
+             data.gstAmount is int && data.gstAmount >= 0 && data.gstAmount <= 100000000 &&
+             data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 200000000 &&
+             data.expenseAmount is int && data.expenseAmount >= 0 && data.expenseAmount <= 100000000 &&
+             (!('fuelExpense' in data) || (data.fuelExpense is int && data.fuelExpense >= 0 && data.fuelExpense <= 100000000)) &&
+             (!('driverBata' in data) || (data.driverBata is int && data.driverBata >= 0 && data.driverBata <= 100000000)) &&
+             (!('tollExpense' in data) || (data.tollExpense is int && data.tollExpense >= 0 && data.tollExpense <= 100000000)) &&
+             (!('parkingExpense' in data) || (data.parkingExpense is int && data.parkingExpense >= 0 && data.parkingExpense <= 100000000)) &&
+             (!('otherExpense' in data) || (data.otherExpense is int && data.otherExpense >= 0 && data.otherExpense <= 100000000)) &&
+             (!('expenseNotes' in data) || (data.expenseNotes is string && data.expenseNotes.size() <= 500)) &&
+             data.distanceKm is int && data.distanceKm >= 0 && data.distanceKm <= 1000000 &&
+             data.tripDate is string && data.tripDate.size() <= 40 &&
+             isValidSyncMeta(data);
+    }
+
+    // 2. Driver Validation Blueprint
+    function isValidDriver(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'name', 'phone', 'licenseNumber', 'assignedVehicle',
+               'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'name', 'phone', 'address', 'licenseNumber', 'aadharNumber',
+               'selfiePhotoUri', 'documentsUploaded', 'assignedVehicle',
+               'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 30 &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+             data.licenseNumber is string && data.licenseNumber.size() <= 40 &&
+             (!('aadharNumber' in data) || (data.aadharNumber is string && data.aadharNumber.size() <= 40)) &&
+             (!('selfiePhotoUri' in data) || (data.selfiePhotoUri is string && data.selfiePhotoUri.size() <= 500)) &&
+             (!('documentsUploaded' in data) || (data.documentsUploaded is string && data.documentsUploaded.size() <= 500)) &&
+             data.assignedVehicle is string && data.assignedVehicle.size() <= 120 &&
+             isValidVehicleCategory(data.vehicleCategory) &&
+             data.status is string && data.status in ['Available', 'On Trip', 'Off Duty'] &&
+             data.tripsCompleted is int && data.tripsCompleted >= 0 && data.tripsCompleted <= 1000000 &&
+             data.earningsTotal is int && data.earningsTotal >= 0 && data.earningsTotal <= 100000000 &&
+             isValidSyncMeta(data);
+    }
+
+    // 3. Vehicle Validation Blueprint
+    function isValidVehicle(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'registrationNumber', 'modelName', 'category',
+               'status', 'maintenanceCost', 'nextServiceDate', 'serviceNotes',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'registrationNumber', 'modelName', 'manufacturingYear', 'category',
+               'status', 'maintenanceCost', 'serviceDate', 'nextServiceDate',
+               'serviceKilometers', 'presentRunningKilometers', 'nextServiceKilometers',
+               'partsChanged',
+               'insuranceDetails', 'insuranceExpiryDate',
+               'fitnessDetails', 'fitnessExpiryDate',
+               'pollutionDetails', 'pollutionExpiryDate',
+               'serviceNotes', 'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.registrationNumber is string && data.registrationNumber.size() <= 30 &&
+             data.modelName is string && data.modelName.size() <= 100 &&
+             (!('manufacturingYear' in data) || (data.manufacturingYear is string && data.manufacturingYear.size() <= 20)) &&
+             isValidVehicleCategory(data.category) &&
+             data.status is string && data.status in ['Available', 'On Trip', 'Maintenance'] &&
+             data.maintenanceCost is int && data.maintenanceCost >= 0 && data.maintenanceCost <= 100000000 &&
+             (!('serviceDate' in data) || (data.serviceDate is string && data.serviceDate.size() <= 40)) &&
+             data.nextServiceDate is string && data.nextServiceDate.size() <= 40 &&
+             (!('serviceKilometers' in data) || (data.serviceKilometers is int && data.serviceKilometers >= 0 && data.serviceKilometers <= 10000000)) &&
+             (!('presentRunningKilometers' in data) || (data.presentRunningKilometers is int && data.presentRunningKilometers >= 0 && data.presentRunningKilometers <= 10000000)) &&
+             (!('nextServiceKilometers' in data) || (data.nextServiceKilometers is int && data.nextServiceKilometers >= 0 && data.nextServiceKilometers <= 10000000)) &&
+             (!('partsChanged' in data) || (data.partsChanged is string && data.partsChanged.size() <= 500)) &&
+             (!('insuranceDetails' in data) || (data.insuranceDetails is string && data.insuranceDetails.size() <= 200)) &&
+             (!('insuranceExpiryDate' in data) || (data.insuranceExpiryDate is string && data.insuranceExpiryDate.size() <= 40)) &&
+             (!('fitnessDetails' in data) || (data.fitnessDetails is string && data.fitnessDetails.size() <= 200)) &&
+             (!('fitnessExpiryDate' in data) || (data.fitnessExpiryDate is string && data.fitnessExpiryDate.size() <= 40)) &&
+             (!('pollutionDetails' in data) || (data.pollutionDetails is string && data.pollutionDetails.size() <= 200)) &&
+             (!('pollutionExpiryDate' in data) || (data.pollutionExpiryDate is string && data.pollutionExpiryDate.size() <= 40)) &&
+             data.serviceNotes is string && data.serviceNotes.size() <= 500 &&
+             isValidSyncMeta(data);
+    }
+
+    // 4. Lead Validation Blueprint
+    function isValidLead(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'clientName', 'clientPhone', 'routeSummary',
+               'preferredCategory', 'quotedAmount', 'status', 'source',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'clientName', 'clientPhone', 'customerAddress', 'clientEmail',
+               'pickupLocation', 'dropLocation', 'routeSummary', 'travelDateTime', 'tripType',
+               'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
+               'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
+               'referralCommission', 'commissionStatus', 'referenceNotes',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.clientName is string && data.clientName.size() <= 100 &&
+             data.clientPhone is string && data.clientPhone.size() <= 30 &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 250)) &&
+             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 120)) &&
+             (!('pickupLocation' in data) || (data.pickupLocation is string && data.pickupLocation.size() <= 150)) &&
+             (!('dropLocation' in data) || (data.dropLocation is string && data.dropLocation.size() <= 150)) &&
+             data.routeSummary is string && data.routeSummary.size() <= 200 &&
+             (!('travelDateTime' in data) || (data.travelDateTime is string && data.travelDateTime.size() <= 60)) &&
+             (!('tripType' in data) || (data.tripType is string && data.tripType.size() <= 60)) &&
+             data.preferredCategory is string && data.preferredCategory.size() <= 80 &&
+             data.quotedAmount is int && data.quotedAmount >= 0 && data.quotedAmount <= 100000000 &&
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 60 &&
+             (!('priority' in data) || (data.priority is string && data.priority.size() <= 30)) &&
+             (!('passengersCount' in data) || (data.passengersCount is int && data.passengersCount >= 0 && data.passengersCount <= 500)) &&
+             (!('tripNotes' in data) || (data.tripNotes is string && data.tripNotes.size() <= 600)) &&
+             data.source is string && data.source.size() <= 80 &&
+             (!('referrerName' in data) || (data.referrerName is string && data.referrerName.size() <= 100)) &&
+             (!('referrerPhone' in data) || (data.referrerPhone is string && data.referrerPhone.size() <= 30)) &&
+             (!('referrerOrganization' in data) || (data.referrerOrganization is string && data.referrerOrganization.size() <= 120)) &&
+             (!('referralCommission' in data) || (data.referralCommission is string && data.referralCommission.size() <= 60)) &&
+             (!('commissionStatus' in data) || (data.commissionStatus is string && data.commissionStatus.size() <= 60)) &&
+             (!('referenceNotes' in data) || (data.referenceNotes is string && data.referenceNotes.size() <= 600)) &&
+             isValidSyncMeta(data);
+    }
+
+    // 5. Customer Validation Blueprint
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'name', 'phone', 'email', 'companyName',
+               'gstin', 'totalBookings', 'totalBilled', 'pendingBalance',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'name', 'address', 'phone', 'email', 'companyName',
+               'gstin', 'totalBookings', 'totalBilled', 'pendingBalance',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() <= 100 &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.companyName is string && data.companyName.size() <= 100 &&
+             data.gstin is string && data.gstin.size() <= 30 &&
+             data.totalBookings is int && data.totalBookings >= 0 && data.totalBookings <= 1000000 &&
+             data.totalBilled is int && data.totalBilled >= 0 && data.totalBilled <= 200000000 &&
+             data.pendingBalance is int && data.pendingBalance >= 0 && data.pendingBalance <= 200000000 &&
+             isValidSyncMeta(data);
+    }
+
+    // 6. Payment Validation Blueprint
+    function isValidPayment(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'paymentCategory', 'paymentNotes', 'amount',
+               'paymentChannel', 'paymentStatus', 'paymentDate',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
+               'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.paymentCategory is string && data.paymentCategory.size() <= 60 &&
+             data.paymentNotes is string && data.paymentNotes.size() <= 500 &&
+             data.amount is int && data.amount >= 0 && data.amount <= 200000000 &&
+             (!('paidTo' in data) || (data.paidTo is string && data.paidTo.size() <= 120)) &&
+             (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 30)) &&
+             data.paymentChannel is string && data.paymentChannel.size() <= 50 &&
+             data.paymentStatus is string && data.paymentStatus in ['Paid', 'Pending'] &&
+             data.paymentDate is string && data.paymentDate.size() <= 40 &&
+             (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 100)) &&
+             (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 120)) &&
+             isValidSyncMeta(data);
+    }
+
+    // 7. Workspace Company Profile, Settings & Subscription Validation Blueprint
+    function isValidWorkspaceProfile(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'agencyName', 'agencyGstin', 'defaultGstPercent',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'agencyName', 'agencyGstin', 'defaultGstPercent',
+               'companyName', 'businessType', 'fleetSize', 'website',
+               'ownerName', 'ownerDesignation', 'ownerPhone',
+               'companyAddress', 'city', 'state', 'pincode', 'cityState',
+               'mobileNumber', 'alternatePhone', 'businessEmail', 'whatsappNumber',
+               'panNumber', 'invoicePrefix', 'paymentMethod', 'selectedPlanId', 'registeredAtMillis',
+               'subPlanId', 'subPlanName', 'subPriceInr', 'subIsTrial', 'subCouponCode',
+               'subActivatedAtMillis', 'subExpiresAtMillis',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.agencyName is string && data.agencyName.size() <= 150 &&
+             data.agencyGstin is string && data.agencyGstin.size() <= 30 &&
+             data.defaultGstPercent is int && data.defaultGstPercent >= 0 && data.defaultGstPercent <= 28 &&
+             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 150)) &&
+             (!('businessType' in data) || (data.businessType is string && data.businessType.size() <= 80)) &&
+             (!('fleetSize' in data) || (data.fleetSize is string && data.fleetSize.size() <= 20)) &&
+             (!('website' in data) || (data.website is string && data.website.size() <= 200)) &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+             (!('ownerDesignation' in data) || (data.ownerDesignation is string && data.ownerDesignation.size() <= 80)) &&
+             (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 30)) &&
+             (!('companyAddress' in data) || (data.companyAddress is string && data.companyAddress.size() <= 300)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('state' in data) || (data.state is string && data.state.size() <= 80)) &&
+             (!('pincode' in data) || (data.pincode is string && data.pincode.size() <= 20)) &&
+             (!('cityState' in data) || (data.cityState is string && data.cityState.size() <= 160)) &&
+             (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 30)) &&
+             (!('alternatePhone' in data) || (data.alternatePhone is string && data.alternatePhone.size() <= 30)) &&
+             (!('businessEmail' in data) || (data.businessEmail is string && data.businessEmail.size() <= 150)) &&
+             (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30)) &&
+             (!('panNumber' in data) || (data.panNumber is string && data.panNumber.size() <= 20)) &&
+             (!('invoicePrefix' in data) || (data.invoicePrefix is string && data.invoicePrefix.size() <= 20)) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             (!('selectedPlanId' in data) || (data.selectedPlanId is string && data.selectedPlanId.size() <= 40)) &&
+             (!('registeredAtMillis' in data) || (data.registeredAtMillis is int && data.registeredAtMillis >= 0 && data.registeredAtMillis <= 9999999999999)) &&
+             (!('subPlanId' in data) || (data.subPlanId is string && data.subPlanId.size() <= 60)) &&
+             (!('subPlanName' in data) || (data.subPlanName is string && data.subPlanName.size() <= 120)) &&
+             (!('subPriceInr' in data) || (data.subPriceInr is int && data.subPriceInr >= 0 && data.subPriceInr <= 1000000)) &&
+             (!('subIsTrial' in data) || data.subIsTrial is bool) &&
+             (!('subCouponCode' in data) || (data.subCouponCode is string && data.subCouponCode.size() <= 40)) &&
+             (!('subActivatedAtMillis' in data) || (data.subActivatedAtMillis is int && data.subActivatedAtMillis >= 0 && data.subActivatedAtMillis <= 9999999999999)) &&
+             (!('subExpiresAtMillis' in data) || (data.subExpiresAtMillis is int && data.subExpiresAtMillis >= 0 && data.subExpiresAtMillis <= 9999999999999)) &&
+             isValidSyncMeta(data);
+    }
+
+    match /users/{userId} {
+      match /workspace/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile' &&
+                         isValidWorkspaceProfile(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile' &&
+                         isValidWorkspaceProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'agencyName', 'agencyGstin', 'defaultGstPercent',
+                           'companyName', 'businessType', 'fleetSize', 'website',
+                           'ownerName', 'ownerDesignation', 'ownerPhone',
+                           'companyAddress', 'city', 'state', 'pincode', 'cityState',
+                           'mobileNumber', 'alternatePhone', 'businessEmail', 'whatsappNumber',
+                           'panNumber', 'invoicePrefix', 'paymentMethod', 'selectedPlanId', 'registeredAtMillis',
+                           'subPlanId', 'subPlanName', 'subPriceInr', 'subIsTrial', 'subCouponCode',
+                           'subActivatedAtMillis', 'subExpiresAtMillis',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
+      match /bookings/{bookingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(bookingId) &&
+                         isValidBooking(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(bookingId) &&
+                         isValidBooking(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'customerName', 'companyName', 'customerAddress', 'customerPhone',
+                           'pickupLocation', 'dropLocation', 'tripPackage', 'pickupTime',
+                           'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone', 'tripStatus',
+                           'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
+                           'parkingCharges', 'gstPercent', 'gstAmount', 'totalAmount', 'expenseAmount',
+                           'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
+                           'distanceKm', 'tripDate', 'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
+      }
+
+      match /drivers/{driverId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(driverId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(driverId) &&
+                         isValidDriver(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(driverId) &&
+                         isValidDriver(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'phone', 'address', 'licenseNumber', 'aadharNumber',
+                           'selfiePhotoUri', 'documentsUploaded', 'assignedVehicle',
+                           'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(driverId);
+      }
+
+      match /vehicles/{vehicleId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(vehicleId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(vehicleId) &&
+                         isValidVehicle(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(vehicleId) &&
+                         isValidVehicle(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'registrationNumber', 'modelName', 'manufacturingYear', 'category', 'status',
+                           'maintenanceCost', 'serviceDate', 'nextServiceDate',
+                           'serviceKilometers', 'presentRunningKilometers', 'nextServiceKilometers',
+                           'partsChanged',
+                           'insuranceDetails', 'insuranceExpiryDate',
+                           'fitnessDetails', 'fitnessExpiryDate',
+                           'pollutionDetails', 'pollutionExpiryDate',
+                           'serviceNotes', 'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(vehicleId);
+      }
+
+      match /leads/{leadId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(leadId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(leadId) &&
+                         isValidLead(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(leadId) &&
+                         isValidLead(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'clientName', 'clientPhone', 'customerAddress', 'clientEmail',
+                           'pickupLocation', 'dropLocation', 'routeSummary', 'travelDateTime', 'tripType',
+                           'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
+                           'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
+                           'referralCommission', 'commissionStatus', 'referenceNotes',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(leadId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(customerId) &&
+                         isValidCustomer(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(customerId) &&
+                         isValidCustomer(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'address', 'phone', 'email', 'companyName', 'gstin',
+                           'totalBookings', 'totalBilled', 'pendingBalance',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(paymentId) &&
+                         isValidPayment(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(paymentId) &&
+                         isValidPayment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
+                           'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
+      }
+    }
+  }
+}

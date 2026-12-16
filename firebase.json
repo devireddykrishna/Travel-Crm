@@ -1,0 +1,95 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-android-fleetcrm-61d992d8-92f0-4625-8171-eaeac1d244ea",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ],
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "travel-crm-website.zip",
+      "assets/aistudio/**"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          }
+        ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/master-admin/",
+        "type": 302
+      },
+      {
+        "source": "/master-admin",
+        "destination": "/master-admin/",
+        "type": 302
+      },
+      {
+        "source": "/travel-crm-website",
+        "destination": "/travel-crm-website/",
+        "type": 302
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "function": {
+          "functionId": "api",
+          "region": "asia-east1"
+        }
+      },
+      {
+        "source": "/master-admin/**",
+        "destination": "/master-admin/index.html"
+      },
+      {
+        "source": "/travel-crm-website/**",
+        "destination": "/travel-crm-website/index.html"
+      }
+    ]
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 9099
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}
