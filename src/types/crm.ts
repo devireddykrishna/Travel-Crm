@@ -24,6 +24,7 @@ export type NavSection =
   | 'leads'
   | 'customers'
   | 'payments'
+  | 'expenses'
   | 'settings';
 
 export interface SyncMeta {

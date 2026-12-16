@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  Receipt,
   Settings,
   UserPlus,
   Users,
@@ -30,6 +31,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   leads: 'Leads Pipeline',
   customers: 'Customers & Corporate Accounts',
   payments: 'Operational Payments Ledger',
+  expenses: 'Expenses Report',
   settings: 'Workspace & Subscription',
 };
 
@@ -71,6 +73,7 @@ export function AppShell({
     { id: 'leads', label: 'Leads Pipeline', count: counts.leads, icon: UserPlus },
     { id: 'customers', label: 'Customers', count: counts.customers, icon: Building2 },
     { id: 'payments', label: 'Payments Ledger', count: counts.payments, icon: CreditCard },
+    { id: 'expenses', label: 'Expenses', icon: Receipt },
     { id: 'settings', label: 'Workspace Settings', icon: Settings },
   ];
 

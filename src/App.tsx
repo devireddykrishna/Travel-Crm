@@ -10,6 +10,7 @@ import { VehiclesSection } from './components/VehiclesSection';
 import { LeadsSection } from './components/LeadsSection';
 import { CustomersSection } from './components/CustomersSection';
 import { PaymentsSection } from './components/PaymentsSection';
+import { ExpensesSection } from './components/ExpensesSection';
 import { SettingsSection } from './components/SettingsSection';
 
 export function App() {
@@ -46,6 +47,7 @@ export function App() {
     leads: { label: 'Add Lead', action: () => triggerCreateIn('leads') },
     customers: { label: 'Add Customer', action: () => triggerCreateIn('customers') },
     payments: { label: 'Record Payment', action: () => triggerCreateIn('payments') },
+    expenses: { label: 'Add Expense', action: () => triggerCreateIn('expenses') },
   };
 
   const currentAction = primaryActionBySection[activeSection];
@@ -165,6 +167,17 @@ export function App() {
           externalCreateTrigger={triggerFor('payments')}
           onSave={store.savePayment}
           onDelete={store.deletePayment}
+        />
+      )}
+
+      {activeSection === 'expenses' && (
+        <ExpensesSection
+          bookings={store.bookings}
+          payments={store.payments}
+          externalCreateTrigger={triggerFor('expenses')}
+          onSaveBooking={store.saveBooking}
+          onSavePayment={store.savePayment}
+          onDeletePayment={store.deletePayment}
         />
       )}
 
