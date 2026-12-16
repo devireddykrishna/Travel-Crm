@@ -29,7 +29,7 @@ const SECTIONS = [
   { id: 'TRIP_EXPENSES', title: 'Trip Details & Expenses', icon: '&#8645;', tint: '#FB7185' },
   { id: 'PAYMENTS', title: 'Payments', icon: '&#128179;', tint: '#34D399' },
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
-  { id: 'REPORTS_EXPORT', title: 'Reports & Export', icon: '&#128202;', tint: '#4ADE80' },
+  { id: 'REPORTS_EXPORT', title: 'Reports', icon: '&#128202;', tint: '#4ADE80' },
   { id: 'SUBSCRIPTION', title: 'Subscription', icon: '&#11088;', tint: '#F59E0B' },
   { id: 'SYSTEM_SETTINGS', title: 'System Settings', icon: '&#9881;', tint: '#E2E8F0' }
 ];
@@ -185,6 +185,9 @@ let state = {
   teamUserFormError: '',
   reportFromDate: '',
   reportToDate: '',
+  reportDatePreset: 'ALL',
+  reportDateMenuOpen: false,
+  reportOpenRowMenuId: '',
   subscription: null,
   companyRegistration: null,
   selectedSubscriptionPlanId: 'MONTHLY_99',
@@ -8059,8 +8062,68 @@ function renderUserRolesSection() {
   return renderSettingsSection();
 }
 
+function getReportDateRangeLabel() {
+  const preset = state.reportDatePreset || (state.reportFromDate || state.reportToDate ? 'CUSTOM' : 'ALL');
+  const fmtPretty = (dmyOrIso) => {
+    const ms = parseDdMmYyyyToMs(dmyOrIso);
+    if (ms === null) return dmyOrIso;
+    const d = new Date(ms);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  };
+  if (preset === 'ALL' && !state.reportFromDate && !state.reportToDate) {
+    return 'All Dates';
+  }
+  const fromLabel = state.reportFromDate ? fmtPretty(state.reportFromDate) : 'Start';
+  const toLabel = state.reportToDate ? fmtPretty(state.reportToDate) : 'Today';
+  return `${fromLabel} – ${toLabel}`;
+}
+
+function toggleReportDateMenu() {
+  state.reportDateMenuOpen = !state.reportDateMenuOpen;
+  renderApp();
+}
+
+function setReportDatePreset(preset) {
+  const now = new Date();
+  const fmtDmy = (d) => {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${dd}-${mm}-${d.getFullYear()}`;
+  };
+  state.reportDatePreset = preset;
+  if (preset === 'ALL') {
+    state.reportFromDate = '';
+    state.reportToDate = '';
+    state.reportDateMenuOpen = false;
+  } else if (preset === 'THIS_MONTH') {
+    state.reportFromDate = fmtDmy(new Date(now.getFullYear(), now.getMonth(), 1));
+    state.reportToDate = fmtDmy(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    state.reportDateMenuOpen = false;
+  } else if (preset === 'LAST_15') {
+    state.reportFromDate = fmtDmy(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14));
+    state.reportToDate = fmtDmy(now);
+    state.reportDateMenuOpen = false;
+  }
+  renderApp();
+}
+
+function applyReportCustomDates() {
+  const fromEl = document.getElementById('rp-custom-from');
+  const toEl = document.getElementById('rp-custom-to');
+  state.reportFromDate = fromEl && fromEl.value ? isoDateToDdMmYyyy(fromEl.value) : '';
+  state.reportToDate = toEl && toEl.value ? isoDateToDdMmYyyy(toEl.value) : '';
+  state.reportDatePreset = (state.reportFromDate || state.reportToDate) ? 'CUSTOM' : 'ALL';
+  state.reportDateMenuOpen = false;
+  renderApp();
+}
+
+function toggleReportRowMenu(itemId) {
+  state.reportOpenRowMenuId = state.reportOpenRowMenuId === itemId ? '' : itemId;
+  renderApp();
+}
+
 function renderReportsSection() {
-  const header = renderModuleHeader('Reports & Export', 'Download Full Report', "downloadFinancialReportDoc('ALL')");
   const valid = filterBookingsByReportDateRange(
     state.bookings.filter(b => b.tripStatus !== 'Cancelled'),
     state.reportFromDate,
@@ -8077,28 +8140,90 @@ function renderReportsSection() {
     state.vehicles || [],
     state.bookings || []
   );
-  const hasDateFilter = Boolean(state.reportFromDate || state.reportToDate);
   const activeFilter = state.selectedExpenseCategoryFilter || 'ALL';
-
-  const bucketStyleMap = {
-    TRIP_EXPENSES: { bg: '#FFF7ED', border: '#FDBA74', badgeBg: '#FFEDD5', badgeFg: '#C2410C', amountColor: '#EA580C' },
-    EMI_EXPENSES: { bg: '#F5F3FF', border: '#DDD6FE', badgeBg: '#EDE9FE', badgeFg: '#6D28D9', amountColor: '#7C3AED' },
-    OTHER_PAYMENTS: { bg: '#ECF3FF', border: '#BFDBFE', badgeBg: '#DBEAFE', badgeFg: '#1D63B8', amountColor: '#1D63B8' },
-    OPERATIONAL_EXPENSES: { bg: '#F0FDFA', border: '#99F6E4', badgeBg: '#CCFBF1', badgeFg: '#0F766E', amountColor: '#0D9488' }
-  };
+  const datePreset = state.reportDatePreset || (state.reportFromDate || state.reportToDate ? 'CUSTOM' : 'ALL');
+  const dateLabel = getReportDateRangeLabel();
 
   const countBy = predicate => summary.historyItems.filter(predicate).length;
+  const tripCount = countBy(it => it.mainGroup === 'TRIP_EXPENSES');
+
+  const breakdownCards = [
+    {
+      key: 'TRIP_EXPENSES',
+      cls: 'trip',
+      title: 'Trip Expenses',
+      amount: summary.totalTripExpenses,
+      count: tripCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>`
+    },
+    {
+      key: 'EMI_EXPENSES',
+      cls: 'emi',
+      title: 'EMI Expenses',
+      amount: summary.emiExpenses,
+      count: summary.emiCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h2v2H8z"/></svg>`
+    },
+    {
+      key: 'OTHER_PAYMENTS',
+      cls: 'other-pay',
+      title: 'Other Payments',
+      amount: summary.otherPaymentsTotal,
+      count: summary.otherPaymentsCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M16 14h2"/></svg>`
+    },
+    {
+      key: 'OPERATIONAL_EXPENSES',
+      cls: 'operational',
+      title: 'Operational',
+      amount: summary.operationalExpensesTotal,
+      count: summary.operationalExpensesCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.72 0-1.25.4-1.51 1z"/></svg>`
+    },
+    {
+      key: 'VEHICLE_EXPENSES',
+      cls: 'vehicle',
+      title: 'Vehicle',
+      amount: summary.vehicleExpenses,
+      count: summary.vehicleExpensesCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>`
+    },
+    {
+      key: 'MAINTENANCE_EXPENSES',
+      cls: 'maintenance',
+      title: 'Maintenance',
+      amount: summary.maintenanceExpensesTotal,
+      count: summary.maintenanceTotalCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`
+    },
+    {
+      key: 'OFFICE_BUSINESS_EXPENSES',
+      cls: 'office',
+      title: 'Office / Business',
+      amount: summary.officeBusinessExpenses,
+      count: summary.officeBusinessCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg>`
+    },
+    {
+      key: 'OTHER_OPERATIONAL_EXPENSES',
+      cls: 'other-op',
+      title: 'Other',
+      amount: summary.otherOperationalExpenses,
+      count: summary.otherOperationalCount,
+      icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>`
+    }
+  ];
+
   const filterOptions = [
     { key: 'ALL', label: `All (${summary.historyItems.length})` },
-    { key: 'TRIP_EXPENSES', label: `Trip Expenses (${countBy(it => it.mainGroup === 'TRIP_EXPENSES')})` },
-    { key: 'OTHER_MAIN', label: `Other Expenses (${countBy(it => it.mainGroup === 'OTHER_EXPENSES')})` },
-    { key: 'EMI_EXPENSES', label: `EMI Payments (${countBy(it => it.bucket === 'EMI_EXPENSES')})` },
-    { key: 'OTHER_PAYMENTS', label: `Other Payments (${countBy(it => it.bucket === 'OTHER_PAYMENTS')})` },
-    { key: 'OPERATIONAL_EXPENSES', label: `Operational (${countBy(it => it.bucket === 'OPERATIONAL_EXPENSES')})` },
-    { key: 'VEHICLE_EXPENSES', label: `Vehicle (${countBy(it => it.operationalSubCategory === 'VEHICLE_EXPENSES')})` },
-    { key: 'MAINTENANCE_EXPENSES', label: `Maintenance (${countBy(it => it.operationalSubCategory === 'MAINTENANCE_EXPENSES')})` },
-    { key: 'OFFICE_BUSINESS_EXPENSES', label: `Office/Business (${countBy(it => it.operationalSubCategory === 'OFFICE_BUSINESS_EXPENSES')})` },
-    { key: 'OTHER_OPERATIONAL_EXPENSES', label: `Other Oper. (${countBy(it => it.operationalSubCategory === 'OTHER_OPERATIONAL_EXPENSES')})` }
+    { key: 'TRIP_EXPENSES', label: `Trip Expenses (${tripCount})` },
+    { key: 'EMI_EXPENSES', label: `EMI (${summary.emiCount})` },
+    { key: 'OTHER_PAYMENTS', label: `Other Payments (${summary.otherPaymentsCount})` },
+    { key: 'OPERATIONAL_EXPENSES', label: `Operational (${summary.operationalExpensesCount})` },
+    { key: 'VEHICLE_EXPENSES', label: `Vehicle (${summary.vehicleExpensesCount})` },
+    { key: 'MAINTENANCE_EXPENSES', label: `Maintenance (${summary.maintenanceTotalCount})` },
+    { key: 'OFFICE_BUSINESS_EXPENSES', label: `Office / Business (${summary.officeBusinessCount})` },
+    { key: 'OTHER_OPERATIONAL_EXPENSES', label: `Other (${summary.otherOperationalCount})` }
   ];
 
   const filteredHistory = summary.historyItems.filter(it => {
@@ -8112,129 +8237,282 @@ function renderReportsSection() {
   });
   const filteredTotal = filteredHistory.reduce((s, it) => s + (Number(it.amount) || 0), 0);
 
-  const filterChipsHtml = filterOptions.map(opt => {
-    const isSelected = activeFilter === opt.key;
-    return `
-      <button
-        type="button"
-        onclick="setExpenseCategoryFilter('${opt.key}')"
-        style="padding:6px 11px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; border:1.5px solid ${isSelected ? '#1D63B8' : '#CBD5E1'}; background:${isSelected ? '#1D63B8' : '#FFFFFF'}; color:${isSelected ? '#FFFFFF' : '#334155'};"
-      >${opt.label}</button>
-    `;
-  }).join('');
+  const badgeInfoMap = {
+    TRIP_EXPENSES: { cls: 'trip', label: 'Trip Expense', icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>` },
+    EMI_EXPENSES: { cls: 'emi', label: 'EMI Expense', icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>` },
+    OTHER_PAYMENTS: { cls: 'other-pay', label: 'Other Payment', icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>` },
+    OPERATIONAL_EXPENSES: { cls: 'operational', label: 'Operational', icon: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83"/></svg>` }
+  };
 
-  const historyRowsHtml = filteredHistory.length === 0
-    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:10px 0;">No expense transactions in this category for the selected date range.</div>`
+  const tableRowsHtml = filteredHistory.length === 0
+    ? `<tr><td colspan="7" style="text-align:center; padding:26px 14px; color:#64748B;">No expense transactions in this category for the selected date range.</td></tr>`
     : filteredHistory.map((item, idx) => {
-        const st = bucketStyleMap[item.bucket] || bucketStyleMap.OPERATIONAL_EXPENSES;
-        const p = item.sourcePayment;
         const b = item.sourceBooking;
-        const metaParts = [`Date: ${escapeHtml(item.date)}`];
-        if (item.paymentMode) metaParts.push(`Mode: ${escapeHtml(item.paymentMode)}`);
-        if (item.paymentStatus) metaParts.push(`Status: ${escapeHtml(item.paymentStatus)}`);
-        if (item.referenceNumber) metaParts.push(`Ref: ${escapeHtml(item.referenceNumber)}`);
+        const p = item.sourcePayment;
+        const v = item.sourceVehicle;
+        const badge = badgeInfoMap[item.bucket] || badgeInfoMap.OPERATIONAL_EXPENSES;
+
+        let tripColHtml = `<strong>${escapeHtml(item.title)}</strong>`;
+        let descColHtml = escapeHtml(item.description || '—');
+
+        if (b) {
+          const invNo = buildInvoiceNumber(b);
+          tripColHtml = `
+            <div>Trip: <strong>${escapeHtml(b.customerName || 'Customer')}</strong> - ${escapeHtml(b.pickupLocation || '')} &#8594; ${escapeHtml(b.dropLocation || '')}</div>
+            <div style="font-size:11.5px; color:#475569; margin-top:2px;">(${escapeHtml(invNo)})</div>
+          `;
+          descColHtml = item.breakdownText
+            ? escapeHtml(item.breakdownText.replace(/\s*•\s*/g, ', '))
+            : `Driver: ${escapeHtml(b.driverName || 'N/A')} • Vehicle: ${escapeHtml(b.vehicleNumber || 'N/A')}`;
+          if (b.expenseNotes && String(b.expenseNotes).trim()) {
+            descColHtml += `<div style="font-size:11px; color:#475569; margin-top:2px;">Notes: ${escapeHtml(b.expenseNotes)}</div>`;
+          }
+        } else if (p) {
+          tripColHtml = `
+            <div><strong>${escapeHtml(item.title)}</strong></div>
+            ${item.linkedTripLabel ? `<div style="font-size:11.5px; color:#0A66EE; margin-top:2px;">Trip: ${escapeHtml(item.linkedTripLabel)}</div>` : ''}
+          `;
+          const extraMeta = [item.paymentMode, item.paymentStatus, item.referenceNumber ? `Ref: ${item.referenceNumber}` : ''].filter(Boolean).join(' • ');
+          descColHtml = `${escapeHtml(item.description || '—')}${extraMeta ? `<div style="font-size:11px; color:#475569; margin-top:2px;">${escapeHtml(extraMeta)}</div>` : ''}`;
+        } else if (v) {
+          tripColHtml = `<div>Fleet: <strong>${escapeHtml(item.title)}</strong></div>`;
+        }
+
+        const isMenuOpen = state.reportOpenRowMenuId === item.id;
+        let menuItemsHtml = '';
+        if (b) {
+          menuItemsHtml = `
+            <button type="button" onclick="state.reportOpenRowMenuId=''; openTripExpenseEditor('${b.id}')">&#9998; Edit Trip Expenses</button>
+            <button type="button" onclick="state.reportOpenRowMenuId=''; downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
+          `;
+        } else if (p) {
+          menuItemsHtml = `
+            <button type="button" onclick="state.reportOpenRowMenuId=''; openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
+            <button type="button" class="danger" onclick="state.reportOpenRowMenuId=''; deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
+          `;
+        } else if (v) {
+          menuItemsHtml = `
+            <button type="button" onclick="state.reportOpenRowMenuId=''; selectSection('VEHICLES_MAINTENANCE')">&#128663; View Vehicle</button>
+          `;
+        }
 
         return `
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:11px 13px; border-radius:10px; background:${st.bg}; border:1px solid ${st.border}; margin-bottom:8px; flex-wrap:wrap;">
-            <div style="flex:1; min-width:220px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span style="display:inline-block; font-size:10px; font-weight:800; color:${st.badgeFg}; background:${st.badgeBg}; padding:2px 8px; border-radius:6px; text-transform:uppercase;">${escapeHtml(item.categoryLabel)}</span>
-                <span style="font-weight:800; font-size:13px; color:#0F172A;">${idx + 1}. ${escapeHtml(item.title)}</span>
-              </div>
-              <div style="font-size:11.5px; color:#475569; margin-top:4px;">${metaParts.join(' &bull; ')}</div>
-              <div style="font-size:11.5px; color:#334155; margin-top:2px;">${escapeHtml(item.description)}</div>
-              ${item.linkedTripLabel && item.bucket !== 'TRIP_EXPENSES' ? `<div style="font-size:11.5px; color:#1D63B8; font-weight:700; margin-top:2px;">Linked Booking / Trip: ${escapeHtml(item.linkedTripLabel)}</div>` : ''}
-              ${b ? `
-                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openTripExpenseEditor('${b.id}')">&#9998; Edit Trip Expense</button>
-                </div>
-              ` : ''}
-              ${p ? `
-                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
-                  <button type="button" class="btn-outlined danger" style="padding:4px 10px; font-size:11px;" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
-                </div>
-              ` : ''}
-            </div>
-            <div style="text-align:right;">
-              <div style="font-weight:900; font-size:15px; color:${st.amountColor};">${formatInr(item.amount)}</div>
-              <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${escapeHtml(item.date)}</div>
-            </div>
-          </div>
+          <tr>
+            <td style="font-weight:700;">${idx + 1}</td>
+            <td style="white-space:nowrap;">${escapeHtml(item.date)}</td>
+            <td>
+              <span class="rp-cat-badge ${badge.cls}">
+                ${badge.icon}
+                <span>${escapeHtml(item.bucket === 'OPERATIONAL_EXPENSES' && item.operationalSubCategory ? OPERATIONAL_SUB_LABELS[item.operationalSubCategory] || badge.label : badge.label)}</span>
+              </span>
+            </td>
+            <td>${tripColHtml}</td>
+            <td>${descColHtml}</td>
+            <td class="rp-amount-cell">${formatInr(item.amount)}</td>
+            <td class="rp-action-cell">
+              <button type="button" class="rp-dots-btn" title="Transaction actions" onclick="toggleReportRowMenu('${escapeHtml(item.id)}')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+              </button>
+              ${isMenuOpen && menuItemsHtml ? `<div class="rp-row-menu">${menuItemsHtml}</div>` : ''}
+            </td>
+          </tr>
         `;
       }).join('');
 
-  const otherPayCatLine = summary.otherPaymentCategoryBreakdown.length > 0
-    ? `<div class="icy-breakdown-text">${summary.otherPaymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' &bull; ')}</div>`
-    : '';
-
-  return header + `
-    <div class="crm-white-card" style="margin-bottom:14px; border:1.5px solid #CBD9F3;">
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-        <div class="card-main-heading" style="margin:0;">&#128197; Select Report Date Range (Calendar)</div>
-        ${hasDateFilter ? `<button type="button" class="btn-outlined" onclick="clearReportDateFilter()">Clear Dates</button>` : ''}
-      </div>
-      <div class="cbf-grid-2" style="margin-bottom:0;">
-        <div>
-          <label class="cbf-label">From Date (Calendar)</label>
-          <div class="cbf-input-wrap">
-            <span class="cbf-icon">&#128197;</span>
-            <input type="date" id="report-from-date" value="${ddMmYyyyToIsoDate(state.reportFromDate)}" onchange="updateReportDateFilter('from', this.value)" />
-          </div>
+  return `
+    <div class="rp-hero-bar">
+      <div class="rp-hero-left">
+        <button type="button" class="back-white-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+        <div class="rp-hero-icon-tile" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>
         </div>
         <div>
-          <label class="cbf-label">To Date (Calendar)</label>
-          <div class="cbf-input-wrap">
-            <span class="cbf-icon">&#128197;</span>
-            <input type="date" id="report-to-date" value="${ddMmYyyyToIsoDate(state.reportToDate)}" onchange="updateReportDateFilter('to', this.value)" />
-          </div>
+          <h2 class="rp-hero-title">Expenses Report</h2>
+          <div class="rp-hero-breadcrumb">Home &rsaquo; Reports &rsaquo; Expenses Report</div>
+        </div>
+      </div>
+
+      <div class="rp-hero-controls">
+        <div class="rp-date-dropdown-wrap">
+          <button type="button" class="rp-date-btn" onclick="toggleReportDateMenu()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>${escapeHtml(dateLabel)}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          ${state.reportDateMenuOpen ? `
+            <div class="bh-date-popover">
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'ALL' ? 'active' : ''}" onclick="setReportDatePreset('ALL')">All Dates</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'THIS_MONTH' ? 'active' : ''}" onclick="setReportDatePreset('THIS_MONTH')">This Month</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'LAST_15' ? 'active' : ''}" onclick="setReportDatePreset('LAST_15')">Last 15 Days</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'CUSTOM' ? 'active' : ''}" onclick="setReportDatePreset('CUSTOM')">Custom Range</button>
+
+              ${datePreset === 'CUSTOM' ? `
+                <div class="bh-date-custom-grid">
+                  <div>
+                    <label for="rp-custom-from">From</label>
+                    <input id="rp-custom-from" type="date" value="${ddMmYyyyToIsoDate(state.reportFromDate)}" />
+                  </div>
+                  <div>
+                    <label for="rp-custom-to">To</label>
+                    <input id="rp-custom-to" type="date" value="${ddMmYyyyToIsoDate(state.reportToDate)}" />
+                  </div>
+                  <button type="button" class="bh-btn-primary" style="grid-column:1 / -1; justify-content:center;" onclick="applyReportCustomDates()">Apply Range</button>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+
+        <button type="button" class="rp-export-btn" onclick="downloadFinancialReportExcel('ALL')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 12 4 6M14 12l-4 6"/></svg>
+          <span>Export Excel</span>
+        </button>
+
+        <button type="button" class="rp-export-btn" onclick="downloadFinancialReportDoc('ALL')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+          <span>Download PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="rp-kpi-grid">
+      <div class="rp-kpi-card blue">
+        <div class="rp-kpi-icon-circle" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/></svg>
+        </div>
+        <div>
+          <div class="rp-kpi-label">Trip Revenue</div>
+          <div class="rp-kpi-value">${formatInr(summary.totalTripRevenue)}</div>
+          <div class="rp-kpi-sub">Paid: ${formatInr(summary.realizedRevenue)} &nbsp;|&nbsp; Pending: ${formatInr(summary.pendingRevenue)}</div>
+        </div>
+      </div>
+
+      <div class="rp-kpi-card rose">
+        <div class="rp-kpi-icon-circle" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+        </div>
+        <div>
+          <div class="rp-kpi-label">Trip Expenses</div>
+          <div class="rp-kpi-value">${formatInr(summary.totalTripExpenses)}</div>
+          <div class="rp-kpi-sub">${summary.validBookingsCount} ${summary.validBookingsCount === 1 ? 'Trip' : 'Trips'}</div>
+        </div>
+      </div>
+
+      <div class="rp-kpi-card amber">
+        <div class="rp-kpi-icon-circle" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
+        </div>
+        <div>
+          <div class="rp-kpi-label">Other Expenses</div>
+          <div class="rp-kpi-value">${formatInr(summary.totalOtherExpenses)}</div>
+          <div class="rp-kpi-sub">EMI + Payments + Operational</div>
+        </div>
+      </div>
+
+      <div class="rp-kpi-card green">
+        <div class="rp-kpi-icon-circle" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M6 20V14M12 20V8M18 20V4"/></svg>
+        </div>
+        <div>
+          <div class="rp-kpi-label">Net Profit</div>
+          <div class="rp-kpi-value ${summary.netProfit < 0 ? 'negative' : ''}">${formatInr(summary.netProfit)}</div>
+          <div class="rp-kpi-sub">(Revenue &ndash; Total Expenses${summary.totalGstCollected > 0 ? ' &ndash; GST' : ''})</div>
         </div>
       </div>
     </div>
 
-    <div class="crm-white-card" style="margin-bottom:14px;">
-      <div class="card-main-heading" style="margin-bottom:10px;">Travel Revenue Performance Summary (${summary.validBookingsCount} Trips &bull; ${summary.emiCount} EMI &bull; ${summary.otherPaymentsCount} Other Pay &bull; ${summary.operationalExpensesCount} Operational)</div>
-      <div class="icy-summary-box">
-        <div><strong>Total Trip Revenue:</strong> ${formatInr(summary.totalTripRevenue)} <span style="font-size:11.5px; color:#475569;">(Paid: ${formatInr(summary.realizedRevenue)} &bull; Pending: ${formatInr(summary.pendingRevenue)})</span></div>
-        <div style="padding-top:6px; border-top:1px dashed #CBD5E1;">
-          <strong>A. Total Trip Expenses (${summary.validBookingsCount} Trips):</strong> <span style="color:#EA580C; font-weight:800;">${formatInr(summary.totalTripExpenses)}</span>
-          <div class="icy-breakdown-text">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} &bull; Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} &bull; Parking: ${formatInr(summary.tripExpenses.parking)} &bull; Fuel: ${formatInr(summary.tripExpenses.fuel)} &bull; Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</div>
-        </div>
-        <div style="padding-top:6px; border-top:1px dashed #CBD5E1;">
-          <div style="font-size:11px; font-weight:800; color:#64748B; letter-spacing:0.3px; margin-bottom:4px;">B. OTHER EXPENSES (SEPARATE FROM TRIP EXPENSES)</div>
-          <div><strong>Total EMI Expenses (${summary.emiCount} Entries):</strong> <span style="color:#7C3AED; font-weight:800;">${formatInr(summary.emiExpenses)}</span></div>
-          <div>
-            <strong>Total Other Payments (${summary.otherPaymentsCount} Entries):</strong> <span style="color:#1D63B8; font-weight:800;">${formatInr(summary.otherPaymentsTotal)}</span>
-            ${otherPayCatLine}
-          </div>
-          <div>
-            <strong>Total Operational Expenses (${summary.operationalExpensesCount} Entries):</strong> <span style="color:#0D9488; font-weight:800;">${formatInr(summary.operationalExpensesTotal)}</span>
-            <div class="icy-breakdown-text">Vehicle (${summary.vehicleExpensesCount}): ${formatInr(summary.vehicleExpenses)} &bull; Maintenance (${summary.maintenanceTotalCount}): ${formatInr(summary.maintenanceExpensesTotal)} &bull; Office/Business (${summary.officeBusinessCount}): ${formatInr(summary.officeBusinessExpenses)} &bull; Other Oper. (${summary.otherOperationalCount}): ${formatInr(summary.otherOperationalExpenses)}</div>
-          </div>
-          <div style="font-weight:800; color:#0F172A; margin-top:4px;">Total Other Expenses (EMI + Other Payments + Operational): ${formatInr(summary.totalOtherExpenses)}</div>
-        </div>
-        <div style="font-weight:900; color:#DC2626; padding-top:6px; border-top:1px dashed #CBD5E1;">Grand Total Expenses (Trip Expenses + Other Expenses): ${formatInr(summary.grandTotalExpenses)}</div>
-        ${summary.totalGstCollected > 0 ? `<div>GST Collected: ${formatInr(summary.totalGstCollected)}</div>` : ''}
-        <div class="icy-total-text" style="color:${summary.netProfit >= 0 ? 'var(--kpi-green-icon)' : '#DC2626'};">Net Profit: ${formatInr(summary.netProfit)}</div>
+    <div class="rp-sheet-card">
+      <div class="rp-breakdown-header">
+        <h3 class="rp-section-heading">Expense Breakdown</h3>
+        <div class="rp-grand-pill">Grand Total Expenses: ${formatInr(summary.grandTotalExpenses)}</div>
       </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download PDF / Print Report</button>
-        <button class="btn-save-green" onclick="downloadFinancialReportExcel('ALL')">&#128202; Export Excel (.xls)</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('REVENUE')">&#11015; Revenue Report</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Expenses Report</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Profits Report</button>
+
+      <div class="rp-cat-grid">
+        ${breakdownCards.map(c => {
+          return `
+            <button type="button" class="rp-cat-card ${c.cls} ${activeFilter === c.key ? 'active' : ''}" onclick="setExpenseCategoryFilter('${activeFilter === c.key ? 'ALL' : c.key}')">
+              <div class="rp-cat-icon-box">${c.icon}</div>
+              <div class="rp-cat-title">${c.title}</div>
+              <div class="rp-cat-val">${formatInr(c.amount)}</div>
+              <div class="rp-cat-sub">(${c.count} ${c.count === 1 ? 'Entry' : 'Entries'})</div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="rp-filter-tabs-row">
+        ${filterOptions.map(opt => `
+          <button type="button" class="rp-filter-pill ${activeFilter === opt.key ? 'active' : ''}" onclick="setExpenseCategoryFilter('${opt.key}')">${opt.label}</button>
+        `).join('')}
+      </div>
+
+      <div class="rp-history-head">
+        <div class="rp-history-title">Expense History <span>(${filteredHistory.length} ${filteredHistory.length === 1 ? 'Transaction' : 'Transactions'})</span></div>
+        ${activeFilter !== 'ALL' ? `<div style="font-size:12.5px; font-weight:800; color:#DC2626;">Filtered Total: ${formatInr(filteredTotal)}</div>` : ''}
+      </div>
+
+      <div class="rp-table-wrap">
+        <table class="rp-table">
+          <thead>
+            <tr>
+              <th style="width:44px;">#</th>
+              <th>Date</th>
+              <th>Category</th>
+              <th>Trip / Booking</th>
+              <th>Description</th>
+              <th class="rp-col-amount">Amount</th>
+              <th style="width:44px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+          </tbody>
+        </table>
       </div>
     </div>
 
-    <div class="crm-white-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-        <div class="card-main-heading" style="margin:0;">Unified Category-Wise Expense History (${filteredHistory.length} Transactions)</div>
-        <div style="font-size:13px; font-weight:900; color:#DC2626;">Filtered Total: ${formatInr(filteredTotal)}</div>
+    <div class="rp-footer-strip">
+      <div class="rp-footer-metrics">
+        <div class="rp-footer-item">
+          <div class="rp-footer-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          </div>
+          <div>
+            <div class="rp-footer-lbl">Total Entries</div>
+            <div class="rp-footer-val">${filteredHistory.length}</div>
+          </div>
+        </div>
+        <div class="rp-footer-item">
+          <div>
+            <div class="rp-footer-lbl">Trip Expenses</div>
+            <div class="rp-footer-val blue">${formatInr(summary.totalTripExpenses)}</div>
+          </div>
+        </div>
+        <div class="rp-footer-item">
+          <div>
+            <div class="rp-footer-lbl">EMI Expenses</div>
+            <div class="rp-footer-val purple">${formatInr(summary.emiExpenses)}</div>
+          </div>
+        </div>
+        <div class="rp-footer-item">
+          <div>
+            <div class="rp-footer-lbl">Other Payments</div>
+            <div class="rp-footer-val amber">${formatInr(summary.otherPaymentsTotal)}</div>
+          </div>
+        </div>
+        <div class="rp-footer-item">
+          <div>
+            <div class="rp-footer-lbl">Operational</div>
+            <div class="rp-footer-val green">${formatInr(summary.operationalExpensesTotal)}</div>
+          </div>
+        </div>
       </div>
-      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
-        ${filterChipsHtml}
+
+      <div class="rp-footer-grand-box">
+        <div class="rp-footer-grand-lbl">Grand Total Expenses</div>
+        <div class="rp-footer-grand-val">${formatInr(summary.grandTotalExpenses)}</div>
       </div>
-      ${historyRowsHtml}
     </div>
   `;
 }
