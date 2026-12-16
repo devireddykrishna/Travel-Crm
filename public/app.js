@@ -164,6 +164,14 @@ let state = {
   bookingHistoryFiltersOpen: false,
   bookingHistoryVehicleFilter: 'ALL',
   bookingHistoryPaymentFilter: 'ALL',
+  invoiceHistorySearch: '',
+  invoiceHistoryDatePreset: 'ALL',
+  invoiceHistoryFromDate: '',
+  invoiceHistoryToDate: '',
+  invoiceHistoryDateMenuOpen: false,
+  invoiceHistoryStatus: 'ALL',
+  invoiceHistoryVehicleFilter: 'ALL',
+  invoiceHistoryPage: 1,
   bookings: [],
   drivers: [],
   vehicles: [],
@@ -5521,48 +5529,434 @@ function renderBookingHistorySection() {
   return header + inlineForm + historyList;
 }
 
-function renderInvoicesSection() {
-  const header = renderModuleHeader('Invoices History', 'Generate New Invoice', 'openBookingModal(null, true)');
-  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
-  const inlineForm = state.isFormOpen ? buildBookingFormFieldsHtml(editingObj, true, 'bk') : '';
-  if (state.bookings.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved invoice records yet. Click <strong>+ Generate New Invoice</strong> at the top right to create an invoice.</div>`;
+function getInvoiceHistoryDateRange() {
+  const preset = state.invoiceHistoryDatePreset || 'ALL';
+  const now = new Date();
+  const fmtIso = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const fmtPretty = (iso) => {
+    const ms = parseDdMmYyyyToMs(iso);
+    if (ms === null) return iso;
+    const d = new Date(ms);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  };
+  if (preset === 'THIS_MONTH') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const sIso = fmtIso(start);
+    const eIso = fmtIso(end);
+    return { from: sIso, to: eIso, label: `${fmtPretty(sIso)} – ${fmtPretty(eIso)}` };
   }
-  return header + inlineForm + state.bookings.map(b => {
-    const invNo = buildInvoiceNumber(b);
+  if (preset === 'LAST_15') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14);
+    const sIso = fmtIso(start);
+    const eIso = fmtIso(now);
+    return { from: sIso, to: eIso, label: `${fmtPretty(sIso)} – ${fmtPretty(eIso)}` };
+  }
+  if (preset === 'CUSTOM' && (state.invoiceHistoryFromDate || state.invoiceHistoryToDate)) {
+    const fromLabel = state.invoiceHistoryFromDate ? fmtPretty(state.invoiceHistoryFromDate) : 'Start';
+    const toLabel = state.invoiceHistoryToDate ? fmtPretty(state.invoiceHistoryToDate) : 'End';
+    return {
+      from: state.invoiceHistoryFromDate || '',
+      to: state.invoiceHistoryToDate || '',
+      label: `${fromLabel} – ${toLabel}`
+    };
+  }
+  return { from: '', to: '', label: 'All Dates' };
+}
+
+function getFilteredInvoicesList() {
+  const q = String(state.invoiceHistorySearch || '').trim().toLowerCase();
+  const range = getInvoiceHistoryDateRange();
+  const fromMs = range.from ? parseDdMmYyyyToMs(range.from) : null;
+  const toMsRaw = range.to ? parseDdMmYyyyToMs(range.to) : null;
+  const toMs = toMsRaw !== null ? toMsRaw + 86399999 : null;
+  const statusFilter = state.invoiceHistoryStatus || 'ALL';
+  const vehFilter = state.invoiceHistoryVehicleFilter || 'ALL';
+
+  return state.bookings.filter(b => {
+    if (fromMs !== null || toMs !== null) {
+      const tripMs = parseDdMmYyyyToMs(b.tripDate);
+      if (tripMs === null) return false;
+      if (fromMs !== null && tripMs < fromMs) return false;
+      if (toMs !== null && tripMs > toMs) return false;
+    }
+    if (statusFilter === 'Paid' && String(b.paymentStatus || '').toLowerCase() !== 'paid') return false;
+    if (statusFilter === 'Pending' && String(b.paymentStatus || '').toLowerCase() === 'paid') return false;
+    if (statusFilter.startsWith('TRIP:')) {
+      const targetTrip = statusFilter.slice(5);
+      if (getBookingHistoryBucket(b) !== targetTrip) return false;
+    }
+    if (vehFilter !== 'ALL' && String(b.vehicleCategory || '') !== vehFilter) return false;
+
+    if (!q) return true;
+    const invNo = buildInvoiceNumber(b).toLowerCase();
+    const haystack = [
+      b.id,
+      invNo,
+      b.customerName,
+      b.companyName,
+      b.customerPhone,
+      b.customerAddress,
+      b.pickupLocation,
+      b.dropLocation,
+      b.tripPackage,
+      b.vehicleCategory,
+      b.vehicleModel,
+      b.vehicleNumber,
+      b.driverName,
+      b.driverPhone
+    ].join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+function renderInvoiceHistoryTableAreaHtml() {
+  const filtered = getFilteredInvoicesList();
+  const totalCount = filtered.length;
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(Math.max(1, Number(state.invoiceHistoryPage) || 1), totalPages);
+  state.invoiceHistoryPage = currentPage;
+
+  if (state.bookings.length === 0) {
     return `
-      <div class="crm-white-card">
-        <div class="card-header-line">
-          <div class="card-title-group">
-            <div class="blue-icon-tile">&#129534;</div>
-            <div>
-              <div class="card-main-heading">${invNo} — ${b.customerName}${b.companyName ? ' (' + b.companyName + ')' : ''}</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'} (${b.distanceKm || 0} km)</div>
-            </div>
-          </div>
-          <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
+      <div class="ih-table-card">
+        <div class="ih-empty-box">
+          No saved invoice records yet. Click <strong>+ Generate New Invoice</strong> above to create an invoice.
         </div>
-        <div class="meta-info-list">
-          <div class="meta-info-item"><span class="icon">&#128222;</span>Customer Phone: ${b.customerPhone || 'N/A'}</div>
-          <div class="meta-info-item"><span class="icon">&#128205;</span>Customer Address: ${b.customerAddress || 'N/A'}</div>
-          <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${b.vehicleCategory}${b.vehicleModel ? ' • ' + b.vehicleModel : ''} (${b.vehicleNumber || 'N/A'})</div>
-          <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Auto Assigned'}${b.driverPhone ? ' (' + b.driverPhone + ')' : ''}</div>
-          <div class="meta-info-item"><span class="icon">&#128197;</span>Invoice Date: ${b.tripDate} • Trip Status: ${b.tripStatus}</div>
-        </div>
-        <div class="icy-summary-box">
-          <div>
-            <div class="icy-total-text">Total Invoice Amount: ${formatInr(b.totalAmount)}</div>
-            <div class="icy-breakdown-text">Base Fare: ${formatInr(b.baseAmount)} • Tolls: ${formatInr(b.tollCharges)} • Parking: ${formatInr(b.parkingCharges || 0)} • GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
-          </div>
-          <div class="card-actions-row" style="margin-top:0;">
-            <button class="btn-blue-filled" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
-            <button class="btn-outlined" onclick="openBookingModal('${b.id}', true)">&#9998; Edit Details</button>
-            <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
+      </div>
+    `;
+  }
+
+  if (totalCount === 0) {
+    return `
+      <div class="ih-table-card">
+        <div class="ih-empty-box">
+          No invoices match the current search or filter criteria.
+          <div style="margin-top:10px;">
+            <button type="button" class="ih-act-btn outline" style="width:auto; display:inline-flex;" onclick="resetInvoiceHistoryFilters()">Reset Filters</button>
           </div>
         </div>
       </div>
     `;
+  }
+
+  const startIdx = (currentPage - 1) * pageSize;
+  const pageRows = filtered.slice(startIdx, startIdx + pageSize);
+  const startNum = startIdx + 1;
+  const endNum = startIdx + pageRows.length;
+
+  const rowsHtml = pageRows.map((b, idx) => {
+    const invNo = buildInvoiceNumber(b);
+    const displayDate = isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '—';
+    const tripBucket = getBookingHistoryBucket(b);
+    const tripStatusLabel = b.tripStatus || tripBucket || 'Completed';
+    const singularCat = escapeHtml(formatSingularVehicleCategory(b.vehicleCategory));
+    const modelDash = b.vehicleModel ? ` - ${escapeHtml(b.vehicleModel)}` : '';
+    const isPaid = String(b.paymentStatus || '').toLowerCase() === 'paid';
+    const gstPct = Number(b.gstPercent) || 0;
+    const pkgText = `${escapeHtml(b.tripPackage || 'Outstation Package')} (${Number(b.distanceKm) || 0} km)`;
+
+    return `
+      <tr>
+        <td class="ih-row-num">${startIdx + idx + 1}</td>
+        <td>
+          <div class="ih-inv-cell">
+            <div class="ih-doc-icon-box" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>
+            </div>
+            <div>
+              <div class="ih-inv-no">${escapeHtml(invNo)}</div>
+              <div class="ih-inv-date">Date: ${escapeHtml(displayDate)}</div>
+              <span class="ih-trip-chip">Trip: ${escapeHtml(tripStatusLabel)}</span>
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="ih-stack">
+            <div class="ih-detail-line">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span><strong>${escapeHtml(b.customerName || 'Customer')}</strong>${b.companyName ? ` (${escapeHtml(b.companyName)})` : ''}</span>
+            </div>
+            <div class="ih-detail-line">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span>${escapeHtml(b.customerPhone || 'N/A')}</span>
+            </div>
+            <div class="ih-detail-line">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="#DC2626" stroke="#DC2626" stroke-width="1.6"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+              <span><strong>${escapeHtml(b.pickupLocation || 'Pickup')}</strong> &#8594; <strong>${escapeHtml(b.dropLocation || 'Drop')}</strong></span>
+            </div>
+            <span class="ih-pkg-chip">${pkgText}</span>
+          </div>
+        </td>
+        <td>
+          <div class="ih-stack">
+            <div class="ih-detail-line">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+              <span>Vehicle: <strong>${singularCat}${modelDash}</strong><br/><span class="ih-sub-paren">(${escapeHtml(b.vehicleNumber || 'N/A')})</span></span>
+            </div>
+            <div class="ih-detail-line">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span>Driver: <strong>${escapeHtml(b.driverName || 'Auto Assigned')}</strong>${b.driverPhone ? `<br/><span class="ih-sub-paren">(${escapeHtml(b.driverPhone)})</span>` : ''}</span>
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="ih-amount-total ${isPaid ? 'paid' : 'pending'}">${formatInr(b.totalAmount)}</div>
+          <div class="ih-amount-grid">
+            <span class="ih-amount-lbl">Base Fare:</span><span class="ih-amount-val">${formatInr(b.baseAmount)}</span>
+            <span class="ih-amount-lbl">Toll:</span><span class="ih-amount-val">${formatInr(b.tollCharges)}</span>
+            <span class="ih-amount-lbl">Parking:</span><span class="ih-amount-val">${formatInr(b.parkingCharges || 0)}</span>
+            <span class="ih-amount-lbl">GST (${gstPct}%):</span><span class="ih-amount-val">${formatInr(b.gstAmount)}</span>
+          </div>
+        </td>
+        <td class="ih-status-cell">
+          <button
+            type="button"
+            class="ih-status-pill ${isPaid ? 'paid' : 'pending'}"
+            onclick="toggleBookingPayment('${b.id}')"
+            title="Click to toggle Paid / Pending"
+          >
+            ${isPaid
+              ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="#16A34A"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.2 2.3 2.3 4.7-4.8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paid</span>`
+              : `<svg width="14" height="14" viewBox="0 0 24 24" fill="#D97706"><circle cx="12" cy="12" r="10"/><path d="M12 7v5l3 2" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/></svg><span>Pending</span>`}
+          </button>
+        </td>
+        <td>
+          <div class="ih-actions-col">
+            <button type="button" class="ih-act-btn primary" onclick="downloadBookingInvoiceDoc('${b.id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+              <span>Download PDF</span>
+            </button>
+            <button type="button" class="ih-act-btn outline" onclick="openBookingModal('${b.id}', true)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>Edit Details</span>
+            </button>
+            <button type="button" class="ih-act-btn danger" onclick="deleteBooking('${b.id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>Delete</span>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
   }).join('');
+
+  const pageNums = [];
+  for (let p = 1; p <= totalPages; p += 1) {
+    pageNums.push(`
+      <button type="button" class="ih-page-btn ${p === currentPage ? 'active' : ''}" onclick="setInvoiceHistoryPage(${p})">${p}</button>
+    `);
+  }
+
+  return `
+    <div class="ih-table-card">
+      <div class="ih-table-wrap">
+        <table class="ih-table">
+          <thead>
+            <tr>
+              <th class="ih-col-num">#</th>
+              <th>Invoice Details</th>
+              <th>Customer &amp; Trip Details</th>
+              <th>Vehicle &amp; Driver</th>
+              <th>Amount</th>
+              <th class="ih-col-status">Status</th>
+              <th class="ih-col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+      <div class="ih-table-footer">
+        <div class="ih-footer-summary">Showing ${startNum} to ${endNum} of ${totalCount} ${totalCount === 1 ? 'invoice' : 'invoices'}</div>
+        <div class="ih-pagination">
+          <button type="button" class="ih-page-btn" ${currentPage <= 1 ? 'disabled' : ''} onclick="setInvoiceHistoryPage(${currentPage - 1})">&lsaquo; Previous</button>
+          ${pageNums.join('')}
+          <button type="button" class="ih-page-btn" ${currentPage >= totalPages ? 'disabled' : ''} onclick="setInvoiceHistoryPage(${currentPage + 1})">Next &rsaquo;</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function updateInvoiceHistoryResultsOnly() {
+  const anchor = document.getElementById('invoice-history-table-anchor');
+  if (anchor) {
+    anchor.innerHTML = renderInvoiceHistoryTableAreaHtml();
+  }
+}
+
+function onInvoiceHistorySearchInput(value) {
+  state.invoiceHistorySearch = value;
+  state.invoiceHistoryPage = 1;
+  updateInvoiceHistoryResultsOnly();
+}
+
+function toggleInvoiceHistoryDateMenu() {
+  state.invoiceHistoryDateMenuOpen = !state.invoiceHistoryDateMenuOpen;
+  renderApp();
+}
+
+function setInvoiceHistoryDatePreset(preset) {
+  state.invoiceHistoryDatePreset = preset;
+  state.invoiceHistoryPage = 1;
+  if (preset !== 'CUSTOM') {
+    state.invoiceHistoryDateMenuOpen = false;
+  }
+  renderApp();
+}
+
+function applyInvoiceHistoryCustomDates() {
+  const fromEl = document.getElementById('ih-custom-from');
+  const toEl = document.getElementById('ih-custom-to');
+  state.invoiceHistoryFromDate = fromEl ? fromEl.value : '';
+  state.invoiceHistoryToDate = toEl ? toEl.value : '';
+  state.invoiceHistoryDatePreset = 'CUSTOM';
+  state.invoiceHistoryDateMenuOpen = false;
+  state.invoiceHistoryPage = 1;
+  renderApp();
+}
+
+function setInvoiceHistoryStatusFilter(val) {
+  state.invoiceHistoryStatus = val || 'ALL';
+  state.invoiceHistoryPage = 1;
+  renderApp();
+}
+
+function setInvoiceHistoryVehicleFilter(val) {
+  state.invoiceHistoryVehicleFilter = val || 'ALL';
+  state.invoiceHistoryPage = 1;
+  renderApp();
+}
+
+function setInvoiceHistoryPage(page) {
+  state.invoiceHistoryPage = Math.max(1, Number(page) || 1);
+  updateInvoiceHistoryResultsOnly();
+}
+
+function resetInvoiceHistoryFilters() {
+  state.invoiceHistorySearch = '';
+  state.invoiceHistoryDatePreset = 'ALL';
+  state.invoiceHistoryFromDate = '';
+  state.invoiceHistoryToDate = '';
+  state.invoiceHistoryDateMenuOpen = false;
+  state.invoiceHistoryStatus = 'ALL';
+  state.invoiceHistoryVehicleFilter = 'ALL';
+  state.invoiceHistoryPage = 1;
+  renderApp();
+}
+
+function renderInvoicesSection() {
+  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
+  const inlineForm = state.isFormOpen ? buildBookingFormFieldsHtml(editingObj, true, 'bk') : '';
+  const dateRange = getInvoiceHistoryDateRange();
+  const datePreset = state.invoiceHistoryDatePreset || 'ALL';
+  const curStatus = state.invoiceHistoryStatus || 'ALL';
+  const curVehicle = state.invoiceHistoryVehicleFilter || 'ALL';
+
+  const header = `
+    <div class="ih-hero-bar">
+      <div class="ih-hero-left">
+        <button type="button" class="back-white-btn" onclick="selectSection('DASHBOARD')" title="Back to Dashboard Overview">&#8592;</button>
+        <div class="ih-hero-icon-tile" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>
+        </div>
+        <div>
+          <h2 class="ih-hero-title">Invoices History</h2>
+          <div class="ih-hero-breadcrumb">Home &rsaquo; Invoices &rsaquo; Invoices History</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ih-toolbar-card">
+      <div class="ih-search-wrap">
+        <span class="ih-search-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        </span>
+        <input
+          id="ih-search-input"
+          type="search"
+          class="ih-search-input"
+          placeholder="Search by Invoice No., Customer, Vehicle, Route..."
+          value="${escapeHtml(state.invoiceHistorySearch || '')}"
+          oninput="onInvoiceHistorySearchInput(this.value)"
+        />
+      </div>
+
+      <div class="ih-filter-controls">
+        <div class="ih-date-dropdown-wrap">
+          <button type="button" class="ih-filter-pill-btn" onclick="toggleInvoiceHistoryDateMenu()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>${escapeHtml(dateRange.label)}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          ${state.invoiceHistoryDateMenuOpen ? `
+            <div class="bh-date-popover">
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'ALL' ? 'active' : ''}" onclick="setInvoiceHistoryDatePreset('ALL')">All Dates</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'THIS_MONTH' ? 'active' : ''}" onclick="setInvoiceHistoryDatePreset('THIS_MONTH')">This Month</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'LAST_15' ? 'active' : ''}" onclick="setInvoiceHistoryDatePreset('LAST_15')">Last 15 Days</button>
+              <button type="button" class="bh-date-opt-btn ${datePreset === 'CUSTOM' ? 'active' : ''}" onclick="setInvoiceHistoryDatePreset('CUSTOM')">Custom Range</button>
+
+              ${datePreset === 'CUSTOM' ? `
+                <div class="bh-date-custom-grid">
+                  <div>
+                    <label for="ih-custom-from">From</label>
+                    <input id="ih-custom-from" type="date" value="${escapeHtml(state.invoiceHistoryFromDate || '')}" />
+                  </div>
+                  <div>
+                    <label for="ih-custom-to">To</label>
+                    <input id="ih-custom-to" type="date" value="${escapeHtml(state.invoiceHistoryToDate || '')}" />
+                  </div>
+                  <button type="button" class="bh-btn-primary" style="grid-column:1 / -1; justify-content:center;" onclick="applyInvoiceHistoryCustomDates()">Apply Range</button>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="ih-select-pill-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <select class="ih-select-pill" onchange="setInvoiceHistoryStatusFilter(this.value)" aria-label="Filter by status">
+            <option value="ALL" ${curStatus === 'ALL' ? 'selected' : ''}>All Status</option>
+            <option value="Paid" ${curStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+            <option value="Pending" ${curStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+            <option value="TRIP:Completed" ${curStatus === 'TRIP:Completed' ? 'selected' : ''}>Trip: Completed</option>
+            <option value="TRIP:Ongoing" ${curStatus === 'TRIP:Ongoing' ? 'selected' : ''}>Trip: Ongoing</option>
+            <option value="TRIP:Upcoming" ${curStatus === 'TRIP:Upcoming' ? 'selected' : ''}>Trip: Upcoming</option>
+            <option value="TRIP:Cancelled" ${curStatus === 'TRIP:Cancelled' ? 'selected' : ''}>Trip: Cancelled</option>
+          </select>
+        </div>
+
+        <div class="ih-select-pill-wrap">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+          <select class="ih-select-pill" onchange="setInvoiceHistoryVehicleFilter(this.value)" aria-label="Filter by vehicle">
+            <option value="ALL" ${curVehicle === 'ALL' ? 'selected' : ''}>All Vehicles</option>
+            <option value="Sedans" ${curVehicle === 'Sedans' ? 'selected' : ''}>Sedans</option>
+            <option value="Compact SUVs" ${curVehicle === 'Compact SUVs' ? 'selected' : ''}>Compact SUVs</option>
+            <option value="SUVs" ${curVehicle === 'SUVs' ? 'selected' : ''}>SUVs</option>
+            <option value="Tourist Travellers" ${curVehicle === 'Tourist Travellers' ? 'selected' : ''}>Tourist Travellers</option>
+          </select>
+        </div>
+
+        <button type="button" class="ih-new-btn" onclick="openBookingModal(null, true)">
+          <span>&#43;</span>
+          <span>Generate New Invoice</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  const tableArea = `<div id="invoice-history-table-anchor">${renderInvoiceHistoryTableAreaHtml()}</div>`;
+  return header + inlineForm + tableArea;
 }
 
 function selectDefaultGstRateFromGstPage(rate) {
