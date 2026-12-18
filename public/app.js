@@ -30,6 +30,7 @@ const SECTIONS = [
   { id: 'PAYMENTS', title: 'Payments', icon: '&#128179;', tint: '#34D399' },
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
   { id: 'REPORTS_EXPORT', title: 'Reports', icon: '&#128202;', tint: '#4ADE80' },
+  { id: 'ACCOUNTS', title: 'Accounts', icon: '&#128210;', tint: '#60A5FA' },
   { id: 'SUBSCRIPTION', title: 'Subscription', icon: '&#11088;', tint: '#F59E0B' },
   { id: 'SYSTEM_SETTINGS', title: 'System Settings', icon: '&#9881;', tint: '#E2E8F0' }
 ];
@@ -197,14 +198,8 @@ let state = {
   reportDatePreset: 'ALL',
   reportDateMenuOpen: false,
   reportOpenRowMenuId: '',
-  reportsSubView: 'EXPENSES',
-  acctSetupTab: 'DRY_RUN',
-  acctDryRunFyFilter: 'ACTIVE',
-  acctOpeningEditFy: '',
-  acctNotice: '',
-  acctError: '',
-  _lastDryRunResult: null,
-  accounting: null,
+  accountsActiveTab: 'PNL',
+  accountsFy: '',
   subscription: null,
   companyRegistration: null,
   selectedSubscriptionPlanId: 'MONTHLY_99',
@@ -1159,7 +1154,13 @@ function buildPdfBytesFromJpegDataUrl(jpegDataUrl, imgWidthPx, imgHeightPx) {
   return pdfBuffer;
 }
 
-function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages = null) {
+function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages = null, options = {}) {
+  if (options && options.pdfTemplate === 'ACCOUNTS_PNL' && options.accountsData) {
+    return renderAccountsPnlCanvasForPdf(options.accountsData);
+  }
+  if (options && options.pdfTemplate === 'ACCOUNTS_BALANCE_SHEET' && options.accountsData) {
+    return renderAccountsBalanceSheetCanvasForPdf(options.accountsData);
+  }
   const temp = document.createElement('div');
   temp.innerHTML = innerBodyHtml;
   const imgMap = preloadedImages instanceof Map ? preloadedImages : new Map();
@@ -1668,7 +1669,7 @@ async function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml, o
   const cleanName = String(fileName || docTitle || 'CRM_Document').replace(/\.(html|pdf)$/i, '');
   const pdfFileName = `${cleanName}.pdf`;
   const preloadedImages = await preloadImagesFromSheetHtml(innerBodyHtml);
-  const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages);
+  const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml, preloadedImages, options);
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.95);
   const pdfBytes = buildPdfBytesFromJpegDataUrl(jpegDataUrl, canvas.width, canvas.height);
 
@@ -2189,32 +2190,6 @@ function collectLocalMigrationCandidates(email, uid) {
   return merged;
 }
 
-function ensureAccountingState() {
-  const eng = typeof window !== 'undefined' ? window.FleetCrmAccountingEngine : null;
-  if (!state.accounting) {
-    state.accounting = eng
-      ? eng.createDefaultAccountingState()
-      : {
-          version: 1,
-          activeFy: '2026-27',
-          entityType: 'INDIVIDUAL_PROPRIETOR',
-          defaultTripExpenseChannel: 'Cash',
-          taxRuleSets: {},
-          openingBalancesByFy: {},
-          fyLocks: {},
-          loans: [],
-          assets: [],
-          reviewDecisions: {},
-          postedJournals: [],
-          adjustments: [],
-          auditLogs: []
-        };
-  } else if (eng) {
-    state.accounting = eng.normalizeAccountingState(state.accounting);
-  }
-  return state.accounting;
-}
-
 function persistLocalCacheOnly() {
   const key = state.workspaceKey || state.activeEmail || state.activeMobile;
   if (!key) return;
@@ -2227,7 +2202,6 @@ function persistLocalCacheOnly() {
     payments: state.payments,
     teamUsers: state.teamUsers || [],
     storageFiles: Array.isArray(state.storageFiles) ? state.storageFiles : [],
-    accounting: state.accounting || null,
     subscription: state.subscription,
     companyRegistration: state.companyRegistration,
     settings: state.settings
@@ -2252,60 +2226,6 @@ function applyRemoteCloudUpdate(event) {
         state.pendingRemoteRender = false;
         renderApp();
       }
-    }
-    return;
-  }
-
-  if (event.type === 'accounting_collection' && Array.isArray(event.records)) {
-    const acct = ensureAccountingState();
-    const col = event.collectionName;
-    if (col === 'accounting_loans') {
-      acct.loans = event.records;
-    } else if (col === 'accounting_assets') {
-      acct.assets = event.records;
-    } else if (col === 'accounting_reviews') {
-      const nextReviews = {};
-      event.records.forEach(r => {
-        if (r && r.sourceKey) nextReviews[r.sourceKey] = r;
-      });
-      acct.reviewDecisions = nextReviews;
-    } else if (col === 'accounting_journals') {
-      acct.adjustments = event.records.filter(j => j && j.sourceModule === 'ADJUSTMENT_VOUCHER');
-      acct.postedJournals = event.records.filter(j => j && j.sourceModule !== 'ADJUSTMENT_VOUCHER');
-    } else if (col === 'accounting_audit_logs') {
-      acct.auditLogs = event.records;
-    }
-    state.accounting = acct;
-    persistLocalCacheOnly();
-    if (isUserActivelyEditingForm()) {
-      state.pendingRemoteRender = true;
-      renderCloudSyncStatusBadge();
-    } else {
-      state.pendingRemoteRender = false;
-      renderApp();
-    }
-    return;
-  }
-
-  if (event.type === 'accounting_config' && event.config) {
-    const acct = ensureAccountingState();
-    const cfg = event.config;
-    state.accounting = {
-      ...acct,
-      activeFy: cfg.activeFy || acct.activeFy,
-      entityType: cfg.entityType || acct.entityType,
-      defaultTripExpenseChannel: cfg.defaultTripExpenseChannel || acct.defaultTripExpenseChannel,
-      taxRuleSets: (cfg.taxRuleSets && typeof cfg.taxRuleSets === 'object') ? cfg.taxRuleSets : acct.taxRuleSets,
-      openingBalancesByFy: (cfg.openingBalancesByFy && typeof cfg.openingBalancesByFy === 'object') ? cfg.openingBalancesByFy : acct.openingBalancesByFy,
-      fyLocks: (cfg.fyLocks && typeof cfg.fyLocks === 'object') ? cfg.fyLocks : acct.fyLocks
-    };
-    persistLocalCacheOnly();
-    if (isUserActivelyEditingForm()) {
-      state.pendingRemoteRender = true;
-      renderCloudSyncStatusBadge();
-    } else {
-      state.pendingRemoteRender = false;
-      renderApp();
     }
     return;
   }
@@ -2563,10 +2483,6 @@ function signOutAccount() {
   state.cloudSyncStatus = { mode: 'local_only', hasPendingWrites: false, isFromCache: false, migratedCount: 0, lastError: '' };
   state.pendingPasswordChangeEmail = '';
   state.authProvider = 'email';
-  state.accounting = null;
-  state._lastDryRunResult = null;
-  state.acctNotice = '';
-  state.acctError = '';
   state.subscription = null;
   state.subscriptionError = '';
   state.subscriptionSuccess = '';
@@ -2669,7 +2585,6 @@ function loadUserData(accountKey) {
       state.payments = [];
       state.teamUsers = [];
       state.storageFiles = [];
-      state.accounting = window.FleetCrmAccountingEngine ? window.FleetCrmAccountingEngine.createDefaultAccountingState() : null;
       state.subscription = null;
       state.companyRegistration = null;
       return;
@@ -2683,9 +2598,6 @@ function loadUserData(accountKey) {
     state.payments = parsed.payments || [];
     state.teamUsers = Array.isArray(parsed.teamUsers) ? parsed.teamUsers : [];
     state.storageFiles = Array.isArray(parsed.storageFiles) ? parsed.storageFiles : [];
-    state.accounting = window.FleetCrmAccountingEngine
-      ? window.FleetCrmAccountingEngine.normalizeAccountingState(parsed.accounting)
-      : (parsed.accounting || null);
     state.subscription = parsed.subscription || null;
     state.companyRegistration = parsed.companyRegistration || null;
     if (state.companyRegistration && state.companyRegistration.selectedPlanId) {
@@ -3295,6 +3207,9 @@ function renderApp() {
       break;
     case 'REPORTS_EXPORT':
       sectionHtml = renderReportsSection();
+      break;
+    case 'ACCOUNTS':
+      sectionHtml = renderAccountsSection();
       break;
     case 'SUBSCRIPTION':
       sectionHtml = renderSubscriptionSection();
@@ -10070,40 +9985,7 @@ function toggleReportRowMenu(itemId) {
   renderApp();
 }
 
-function setReportsSubView(viewName) {
-  state.reportsSubView = viewName === 'ACCOUNTING_PHASE12' ? 'ACCOUNTING_PHASE12' : 'EXPENSES';
-  state.acctNotice = '';
-  state.acctError = '';
-  renderApp();
-}
-
 function renderReportsSection() {
-  const eng = window.FleetCrmAccountingEngine;
-  const acct = ensureAccountingState();
-  const quickDry = eng
-    ? eng.runAccountingDryRun(state, acct, { fyFilter: state.acctDryRunFyFilter === 'ALL' ? '' : acct.activeFy })
-    : null;
-  const pendingReviews = quickDry ? quickDry.pendingReviewItems.length : 0;
-
-  const switcherHtml = `
-    <div class="rp-mode-switcher">
-      <button type="button" class="rp-mode-btn ${state.reportsSubView !== 'ACCOUNTING_PHASE12' ? 'active' : ''}" onclick="setReportsSubView('EXPENSES')">
-        Expenses Report
-      </button>
-      <button type="button" class="rp-mode-btn ${state.reportsSubView === 'ACCOUNTING_PHASE12' ? 'active' : ''}" onclick="setReportsSubView('ACCOUNTING_PHASE12')">
-        Accounting Engine &amp; FY Setup (Phase 1 &amp; 2)${pendingReviews > 0 ? ` &bull; ${pendingReviews} Review` : ''}
-      </button>
-    </div>
-  `;
-
-  if (state.reportsSubView === 'ACCOUNTING_PHASE12') {
-    return `${switcherHtml}${renderAccountingPhase12View(quickDry)}`;
-  }
-
-  return `${switcherHtml}${renderExpensesReportBody()}`;
-}
-
-function renderExpensesReportBody() {
   const valid = filterBookingsByReportDateRange(
     state.bookings.filter(b => b.tripStatus !== 'Cancelled'),
     state.reportFromDate,
@@ -10498,1163 +10380,1703 @@ function renderExpensesReportBody() {
 }
 
 /* ==========================================================================
-   ACCOUNTING ENGINE PHASE 1 & 2 (DRY-RUN, REVIEW QUEUE, FY SETUP & AUDIT LOG)
+   ACCOUNTS MODULE (INDEPENDENT PROFIT & LOSS ACCOUNT + BALANCE SHEET)
    ========================================================================== */
-function getAccountingFyOptions(acct) {
-  const eng = window.FleetCrmAccountingEngine;
-  const set = new Set(['2024-25', '2025-26', '2026-27', '2027-28']);
-  if (acct && acct.activeFy) set.add(acct.activeFy);
-  if (eng) {
-    set.add(eng.getCurrentFinancialYear().fy);
-    (state.bookings || []).forEach(b => {
-      const f = eng.getFinancialYearForDate(b?.tripDate);
-      if (f) set.add(f.fy);
-    });
-    (state.payments || []).forEach(p => {
-      const f = eng.getFinancialYearForDate(p?.paymentDate);
-      if (f) set.add(f.fy);
-    });
-    Object.keys(acct?.openingBalancesByFy || {}).forEach(fy => set.add(fy));
-    Object.keys(acct?.taxRuleSets || {}).forEach(fy => set.add(fy));
-    Object.keys(acct?.fyLocks || {}).forEach(fy => set.add(fy));
-  }
-  return Array.from(set).filter(Boolean).sort().reverse();
+function getCurrentFinancialYearCode(refDate = new Date()) {
+  const d = refDate instanceof Date && !isNaN(refDate.getTime()) ? refDate : new Date();
+  const yr = d.getFullYear();
+  const mo = d.getMonth(); // 0=Jan ... 3=Apr
+  const startYr = mo >= 3 ? yr : yr - 1;
+  return `${startYr}-${String((startYr + 1) % 100).padStart(2, '0')}`;
 }
 
-function setAcctSetupTab(tabName) {
-  state.acctSetupTab = tabName || 'DRY_RUN';
-  state.acctNotice = '';
-  state.acctError = '';
-  renderApp();
-}
-
-function setAcctFyFilterMode(mode) {
-  state.acctDryRunFyFilter = mode === 'ALL' ? 'ALL' : 'ACTIVE';
-  renderApp();
-}
-
-function changeAccountingActiveFy(fyLabel) {
-  const eng = window.FleetCrmAccountingEngine;
-  const acct = ensureAccountingState();
-  if (!eng || !eng.getFyDateBounds(fyLabel)) return;
-  state.accounting = { ...acct, activeFy: fyLabel };
-  state.acctOpeningEditFy = fyLabel;
-  state.acctNotice = `Active Financial Year switched to FY ${fyLabel}.`;
-  state.acctError = '';
-  saveUserData();
-  renderApp();
-}
-
-function runAccountingDryRunAction() {
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const fyFilter = state.acctDryRunFyFilter === 'ALL' ? '' : acct.activeFy;
-  const res = eng.runAccountingDryRun(state, acct, { fyFilter });
-  state._lastDryRunResult = res;
-  state.acctError = '';
-  state.acctNotice = `Dry-run completed for ${res.targetFy}: ${res.proposedJournals.length} voucher(s) ready, ${res.pendingReviewItems.length} item(s) awaiting confirmation, ${res.alreadyPosted.length} already posted.`;
-  renderApp();
-}
-
-function postValidatedDryRunAction() {
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const fyFilter = state.acctDryRunFyFilter === 'ALL' ? '' : acct.activeFy;
-  const dry = eng.runAccountingDryRun(state, acct, { fyFilter });
-  if (!dry.proposedJournals.length) {
-    state.acctError = 'No validated proposed vouchers to post. Resolve any pending review items first.';
-    state.acctNotice = '';
-    renderApp();
-    return;
-  }
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const result = eng.postValidatedDryRun(acct, dry, actor);
-  state.accounting = result.accountingState;
-  state._lastDryRunResult = eng.runAccountingDryRun(state, state.accounting, { fyFilter });
-  state.acctError = '';
-  state.acctNotice = `Posted ${result.postedCount} validated double-entry voucher(s) safely. Source CRM records were not modified.`;
-  saveUserData();
-  renderApp();
-}
-
-function resolvePendingReviewByIndex(idx, actionType) {
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const dry = state._lastDryRunResult || eng.runAccountingDryRun(state, acct, { fyFilter: state.acctDryRunFyFilter === 'ALL' ? '' : acct.activeFy });
-  const item = dry.pendingReviewItems[idx];
-  if (!item) return;
-
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  let decision = { action: actionType, reason: '' };
-
-  try {
-    if (actionType === 'CONFIRMED_ACCOUNT') {
-      const sel = document.getElementById(`acct-rev-acc-${idx}`);
-      const accountCode = sel ? sel.value : '';
-      if (!accountCode) throw new Error('Please choose a target accounting ledger.');
-      decision = {
-        action: 'CONFIRMED_ACCOUNT',
-        accountCode,
-        reason: `Confirmed ledger ${accountCode} for ${item.sourceModule}`
-      };
-    } else if (actionType === 'LINK_EMI_LOAN') {
-      const sel = document.getElementById(`acct-rev-loan-${idx}`);
-      const loanId = sel ? sel.value : '';
-      if (!loanId) throw new Error('Please select a Vehicle Loan to link.');
-      decision = {
-        action: 'CONFIRMED_EMI_LINK',
-        loanId,
-        reason: `Linked EMI payment to loan ${loanId}`
-      };
-    } else if (actionType === 'CONFIRMED_EMI_SPLIT') {
-      const pEl = document.getElementById(`acct-rev-emi-prin-${idx}`);
-      const iEl = document.getElementById(`acct-rev-emi-int-${idx}`);
-      const pAmt = Math.round(Number(pEl?.value || 0));
-      const iAmt = Math.round(Number(iEl?.value || 0));
-      if (pAmt + iAmt !== Math.round(Number(item.amount || 0))) {
-        throw new Error(`Principal (${pAmt}) + Interest (${iAmt}) must equal EMI total (${item.amount}).`);
-      }
-      decision = {
-        action: 'CONFIRMED_EMI_SPLIT',
-        principalAmount: pAmt,
-        interestAmount: iAmt,
-        reason: `Confirmed EMI split: Principal ₹${pAmt}, Interest ₹${iAmt}`
-      };
-    } else if (actionType === 'CONFIRM_SEPARATE_EXPENSE') {
-      decision = {
-        action: 'CONFIRM_SEPARATE_EXPENSE',
-        creditAccountCode: '1002',
-        reason: 'Confirmed separate maintenance expense (not a duplicate payment)'
-      };
-    } else if (actionType === 'CONFIRM_BOOKING_AS_IS') {
-      decision = {
-        action: 'CONFIRM_BOOKING_AS_IS',
-        reason: 'Confirmed booking revenue & GST amounts as entered'
-      };
-    } else if (actionType === 'MARK_DUPLICATE_IGNORE') {
-      decision = {
-        action: 'MARK_DUPLICATE_IGNORE',
-        reason: 'Marked duplicate / excluded by user review'
-      };
-    }
-
-    state.accounting = eng.resolvePendingReviewItem(acct, item.sourceKey, decision, actor);
-    state._lastDryRunResult = eng.runAccountingDryRun(state, state.accounting, { fyFilter: state.acctDryRunFyFilter === 'ALL' ? '' : state.accounting.activeFy });
-    state.acctError = '';
-    state.acctNotice = `Confirmed review decision for "${item.narration}". Run or post dry-run vouchers when ready.`;
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Could not confirm review decision.';
-    state.acctNotice = '';
-  }
-  renderApp();
-}
-
-function undoIgnoredDuplicateDecision(sourceKey) {
-  const acct = ensureAccountingState();
-  if (!sourceKey || !acct.reviewDecisions || !acct.reviewDecisions[sourceKey]) return;
-  const nextDecisions = { ...acct.reviewDecisions };
-  delete nextDecisions[sourceKey];
-  state.accounting = {
-    ...acct,
-    reviewDecisions: nextDecisions
+function parseFinancialYearBounds(fyCode) {
+  const currentFy = getCurrentFinancialYearCode();
+  const raw = String(fyCode || currentFy).trim();
+  const m = raw.match(/^(\d{4})-(\d{2})$/);
+  const startYear = m ? Number(m[1]) : Number(currentFy.slice(0, 4));
+  const endYear = startYear + 1;
+  const code = `${startYear}-${String(endYear % 100).padStart(2, '0')}`;
+  const fromMs = new Date(startYear, 3, 1, 0, 0, 0, 0).getTime();
+  const toMs = new Date(endYear, 2, 31, 23, 59, 59, 999).getTime();
+  return {
+    code,
+    startYear,
+    endYear,
+    fromMs,
+    toMs,
+    label: `FY ${code}`,
+    asOfLabel: `31 March ${endYear}`
   };
-  state._lastDryRunResult = null;
-  state.acctError = '';
-  state.acctNotice = `Restored "${sourceKey}" back into accounting review evaluation.`;
-  saveUserData();
-  renderApp();
 }
 
-function saveAccountingWorkspacePrefsAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  const acct = ensureAccountingState();
-  const fyEl = document.getElementById('acct-pref-fy');
-  const entEl = document.getElementById('acct-pref-entity');
-  const chEl = document.getElementById('acct-pref-trip-ch');
-  const nextFy = fyEl ? fyEl.value : acct.activeFy;
-  if (eng && !eng.getFyDateBounds(nextFy)) {
-    state.acctError = 'Invalid Financial Year format.';
-    renderApp();
-    return;
-  }
-  state.accounting = {
-    ...acct,
-    activeFy: nextFy,
-    entityType: entEl ? entEl.value : acct.entityType,
-    defaultTripExpenseChannel: chEl ? chEl.value : acct.defaultTripExpenseChannel
-  };
-  state.acctOpeningEditFy = nextFy;
-  state.acctError = '';
-  state.acctNotice = `Saved FY & Accounting Profile preferences (FY ${nextFy}).`;
-  saveUserData();
-  renderApp();
+function getFinancialYearFromMs(ms) {
+  if (!ms || !Number.isFinite(ms)) return null;
+  const dt = new Date(ms);
+  if (isNaN(dt.getTime())) return null;
+  return getCurrentFinancialYearCode(dt);
 }
 
-function updateOpeningBalanceLiveTotals() {
-  const rows = document.querySelectorAll('[data-acct-ob-code]');
-  let dr = 0;
-  let cr = 0;
-  rows.forEach(row => {
-    const code = row.getAttribute('data-acct-ob-code');
-    const drEl = document.getElementById(`acct-ob-dr-${code}`);
-    const crEl = document.getElementById(`acct-ob-cr-${code}`);
-    dr += Math.max(0, Math.round(Number(drEl?.value || 0)));
-    cr += Math.max(0, Math.round(Number(crEl?.value || 0)));
+function getAvailableFinancialYears() {
+  const set = new Set();
+  const curFy = getCurrentFinancialYearCode();
+  set.add(curFy);
+  const curStart = Number(curFy.slice(0, 4));
+  set.add(`${curStart - 1}-${String(curStart % 100).padStart(2, '0')}`);
+
+  (state.bookings || []).forEach(b => {
+    const ms = parseDdMmYyyyToMs(b && b.tripDate);
+    const fy = getFinancialYearFromMs(ms);
+    if (fy) set.add(fy);
   });
-  const totalEl = document.getElementById('acct-ob-live-totals');
-  if (totalEl) {
-    const diff = dr - cr;
-    totalEl.innerHTML = `Total Debit: <strong>${formatInr(dr)}</strong> &nbsp;|&nbsp; Total Credit: <strong>${formatInr(cr)}</strong> &nbsp;|&nbsp; <span class="${diff === 0 ? 'acct-txt-pass' : 'acct-txt-fail'}">${diff === 0 ? 'Balanced (Dr = Cr)' : `Difference: ${formatInr(Math.abs(diff))}`}</span>`;
+  (state.payments || []).forEach(p => {
+    const ms = parseDdMmYyyyToMs(p && p.paymentDate);
+    const fy = getFinancialYearFromMs(ms);
+    if (fy) set.add(fy);
+  });
+  (state.vehicles || []).forEach(v => {
+    getVehicleServiceHistoryList(v).forEach(s => {
+      const ms = parseDdMmYyyyToMs(s && s.serviceDate);
+      const fy = getFinancialYearFromMs(ms);
+      if (fy) set.add(fy);
+    });
+  });
+
+  return Array.from(set).sort((a, b) => Number(b.slice(0, 4)) - Number(a.slice(0, 4)));
+}
+
+function getAccountsWorkspaceKey() {
+  return String(state.workspaceKey || state.activeEmail || state.activeMobile || 'default').trim();
+}
+
+function getDefaultAccountsLedgerConfig() {
+  return {
+    capitalMode: 'AUTO', // 'AUTO' derives Proprietor's Capital from Opening Net Worth; 'FIXED' adjusts Opening Bank
+    proprietorCapitalFixed: 0,
+    capitalIntroduced: 0,
+    drawings: 0,
+
+    // Fixed Assets
+    vehiclesGross: 0,
+    vehiclesAccDepOpening: 0,
+    vehiclesDepreciationFy: 0,
+    officeEquipGross: 0,
+    officeEquipAccDepOpening: 0,
+    officeEquipDepreciationFy: 0,
+    furnitureGross: 0,
+    furnitureAccDepOpening: 0,
+    furnitureDepreciationFy: 0,
+
+    // Opening Current Assets & Adjustments
+    openingCash: 0,
+    openingBank: 0,
+    openingReceivables: 0,
+    securityDeposits: 0,
+    prepaidExpenses: 0,
+    otherCurrentAssets: 0,
+
+    // Opening Liabilities & EMI / Tax Rules
+    openingVehicleLoans: 0,
+    otherTermLoans: 0,
+    emiInterestPercent: 20,
+    emiInterestOverride: 0,
+    openingSundryCreditors: 0,
+    openingOutstandingExpenses: 0,
+    openingSalariesPayable: 0,
+    openingGstPayable: 0,
+    gstPaid: 0,
+    tdsPayable: 0,
+    otherCurrentLiabilities: 0,
+
+    // Optional Non-Trip P&L Additions (if not entered via Trips/Payments)
+    vehicleRentalIncome: 0,
+    otherIncome: 0,
+    officeExpensesAdd: 0,
+    advertisementAdd: 0,
+    otherExpensesAdd: 0
+  };
+}
+
+function getAccountsLedgerConfig(fyCode) {
+  const { code } = parseFinancialYearBounds(fyCode);
+  const defaults = getDefaultAccountsLedgerConfig();
+  try {
+    const raw = localStorage.getItem(`fleetcrm_accounts_ledger_${getAccountsWorkspaceKey()}_${code}`);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaults;
+    const merged = { ...defaults, ...parsed };
+    merged.capitalMode = parsed.capitalMode === 'FIXED' ? 'FIXED' : 'AUTO';
+    Object.keys(defaults).forEach(k => {
+      if (k !== 'capitalMode') {
+        merged[k] = Math.max(0, Number(merged[k]) || 0);
+      }
+    });
+    merged.emiInterestPercent = Math.min(100, Math.max(0, Number(merged.emiInterestPercent) || 0));
+    return merged;
+  } catch (_) {
+    return defaults;
   }
 }
 
-function saveOpeningBalancesAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const fyLabel = state.acctOpeningEditFy || acct.activeFy;
-  const balancesByCode = {};
-  document.querySelectorAll('[data-acct-ob-code]').forEach(row => {
-    const code = row.getAttribute('data-acct-ob-code');
-    const debit = Math.max(0, Math.round(Number(document.getElementById(`acct-ob-dr-${code}`)?.value || 0)));
-    const credit = Math.max(0, Math.round(Number(document.getElementById(`acct-ob-cr-${code}`)?.value || 0)));
-    if (debit > 0 || credit > 0) {
-      balancesByCode[code] = { debit, credit };
+function saveAccountsLedgerConfig(fyCode, cfg) {
+  const { code } = parseFinancialYearBounds(fyCode);
+  const defaults = getDefaultAccountsLedgerConfig();
+  const clean = { ...defaults };
+  clean.capitalMode = cfg && cfg.capitalMode === 'FIXED' ? 'FIXED' : 'AUTO';
+  Object.keys(defaults).forEach(k => {
+    if (k !== 'capitalMode') {
+      clean[k] = Math.max(0, Number(cfg && cfg[k]) || 0);
     }
   });
+  clean.emiInterestPercent = Math.min(100, Math.max(0, Number(clean.emiInterestPercent) || 0));
   try {
-    const actor = state.activeEmail || state.activeMobile || 'owner';
-    state.accounting = eng.saveOpeningBalancesForFy(acct, fyLabel, balancesByCode, actor);
-    state.acctError = '';
-    state.acctNotice = `Opening balances saved and reconciled for FY ${fyLabel}.`;
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Could not save opening balances.';
-    state.acctNotice = '';
-  }
-  renderApp();
+    localStorage.setItem(`fleetcrm_accounts_ledger_${getAccountsWorkspaceKey()}_${code}`, JSON.stringify(clean));
+  } catch (_) {}
+  return clean;
 }
 
-function lockFinancialYearAction() {
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const fyLabel = state.acctOpeningEditFy || acct.activeFy;
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const reason = (document.getElementById('acct-fy-lock-reason')?.value || '').trim() || `Year-end close & roll-forward for FY ${fyLabel}`;
-  try {
-    state.accounting = eng.lockFinancialYear(acct, fyLabel, state, actor, reason);
-    state.acctError = '';
-    state.acctNotice = `FY ${fyLabel} locked successfully. Closing Balance Sheet & Retained Earnings rolled into next FY opening balances.`;
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Could not lock Financial Year.';
-    state.acctNotice = '';
+function formatAccountPlainInr(val) {
+  const num = Math.round(Number(val) || 0);
+  if (num < 0) {
+    return '-' + Math.abs(num).toLocaleString('en-IN');
   }
-  renderApp();
+  return num.toLocaleString('en-IN');
 }
 
-function saveLoanMasterAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const vehId = document.getElementById('acct-loan-vehicle')?.value || '';
-  const vehObj = (state.vehicles || []).find(v => v && v.id === vehId) || null;
-  try {
-    state.accounting = eng.saveLoanMaster(acct, {
-      loanName: document.getElementById('acct-loan-name')?.value || 'Vehicle Loan',
-      lenderName: document.getElementById('acct-loan-lender')?.value || '',
-      vehicleId: vehId,
-      vehicleNumber: vehObj ? (vehObj.registrationNumber || '') : (document.getElementById('acct-loan-vehno')?.value || ''),
-      principalSanctioned: Number(document.getElementById('acct-loan-principal')?.value || 0),
-      openingPrincipal: Number(document.getElementById('acct-loan-opening')?.value || 0),
-      annualInterestRatePct: Number(document.getElementById('acct-loan-rate')?.value || 0),
-      tenureMonths: Number(document.getElementById('acct-loan-tenure')?.value || 12),
-      emiAmount: Number(document.getElementById('acct-loan-emi')?.value || 0),
-      startDate: document.getElementById('acct-loan-start')?.value || ''
-    }, actor);
-    state.acctError = '';
-    state.acctNotice = 'Vehicle Loan saved for automatic EMI Principal vs. Interest separation.';
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Failed to save Vehicle Loan.';
-    state.acctNotice = '';
+function formatAccountBsInr(val, inParens = false) {
+  const num = Math.round(Number(val) || 0);
+  if (inParens) {
+    return `(₹ ${Math.abs(num).toLocaleString('en-IN')})`;
   }
-  renderApp();
+  if (num < 0) {
+    return `(₹ ${Math.abs(num).toLocaleString('en-IN')})`;
+  }
+  return `₹ ${num.toLocaleString('en-IN')}`;
 }
 
-function saveFixedAssetAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const vehId = document.getElementById('acct-asset-vehicle')?.value || '';
-  const vehObj = (state.vehicles || []).find(v => v && v.id === vehId) || null;
-  const customRateRaw = document.getElementById('acct-asset-rate')?.value;
-  try {
-    state.accounting = eng.saveFixedAsset(acct, {
-      assetName: document.getElementById('acct-asset-name')?.value || (vehObj?.modelName || 'Fleet Asset'),
-      assetCategory: document.getElementById('acct-asset-cat')?.value || 'MOTOR_CAR_COMMERCIAL',
-      depreciationBlockCode: document.getElementById('acct-asset-block')?.value || 'BLOCK_MOTOR_VEHICLES',
-      depreciationMethod: document.getElementById('acct-asset-method')?.value || 'WDV',
-      vehicleId: vehId,
-      registrationNumber: vehObj ? (vehObj.registrationNumber || '') : '',
-      purchaseDate: document.getElementById('acct-asset-pdate')?.value || '',
-      putToUseDate: document.getElementById('acct-asset-udate')?.value || '',
-      purchaseCost: Number(document.getElementById('acct-asset-cost')?.value || 0),
-      openingWdv: document.getElementById('acct-asset-owdv')?.value !== '' ? Number(document.getElementById('acct-asset-owdv')?.value) : null,
-      customRatePct: customRateRaw !== '' && customRateRaw != null ? Number(customRateRaw) : null
-    }, actor);
-    state.acctError = '';
-    state.acctNotice = 'Fixed Asset registered for configurable FY depreciation calculation.';
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Failed to save Fixed Asset.';
-    state.acctNotice = '';
-  }
-  renderApp();
+function getAccountsCompanyHeaderMeta() {
+  const reg = state.companyRegistration || {};
+  const settings = state.settings || {};
+  const companyName = getResolvedCompanyName() || 'TRAVEL AGENCY';
+  const addrParts = [
+    String(reg.companyAddress || '').trim(),
+    [String(reg.city || '').trim(), String(reg.pincode || '').trim()].filter(Boolean).join(' – '),
+    String(reg.state || '').trim()
+  ].filter(Boolean);
+  const address = addrParts.join(', ') || 'Registered Office Address';
+  const phone = String(reg.mobileNumber || reg.alternatePhone || reg.ownerPhone || state.activeMobile || '').trim() || 'N/A';
+  const email = String(reg.businessEmail || state.activeEmail || '').trim() || 'N/A';
+  const gstin = getConfiguredAgencyGstin();
+  return { companyName, address, phone, email, gstin };
 }
 
-function loadTaxRuleSchemaTemplateIntoEditor() {
-  const eng = window.FleetCrmAccountingEngine;
-  const acct = ensureAccountingState();
-  const fy = document.getElementById('acct-rule-fy')?.value || acct.activeFy;
-  const bounds = eng?.getFyDateBounds(fy) || { fy, ay: '2027-28' };
-  const ent = document.getElementById('acct-rule-entity')?.value || acct.entityType || 'INDIVIDUAL_PROPRIETOR';
-  const ta = document.getElementById('acct-rule-json');
-  if (!ta) return;
+function isAccountsCashChannel(channel) {
+  return String(channel || '').trim().toLowerCase() === 'cash';
+}
 
-  const blankTemplate = {
-    fy: bounds.fy,
-    ay: bounds.ay,
-    entityType: ent,
-    ruleVersion: 1,
-    notes: 'Edit tax slabs, cess, depreciation block rates & ITR rules for this FY before saving.',
-    regimes: {
-      PRIMARY_REGIME: {
-        label: 'Configured Tax Regime A',
-        allowChapterVIADeductions: false,
-        standardDeduction: 0,
-        rebateMaxIncome: 0,
-        rebateMaxTax: 0,
-        cessPct: 0,
-        surchargeBrackets: [],
-        slabs: [
-          { upto: 400000, ratePct: 0 },
-          { upto: 800000, ratePct: 5 },
-          { upto: null, ratePct: 10 }
-        ]
+function computeAccountsStatementsForFy(fyCode, customLedgerConfig = null) {
+  const fy = parseFinancialYearBounds(fyCode);
+  const cfg = customLedgerConfig ? { ...getDefaultAccountsLedgerConfig(), ...customLedgerConfig } : getAccountsLedgerConfig(fy.code);
+  const curFyCode = getCurrentFinancialYearCode();
+  const inFy = ms => ms !== null && ms >= fy.fromMs && ms <= fy.toMs;
+
+  // 1. Deduplicate bookings and filter inside Financial Year
+  const seenBookings = new Set();
+  const allValidBookings = (state.bookings || []).filter(b => {
+    if (!b) return false;
+    if (String(b.tripStatus || '').trim().toLowerCase() === 'cancelled') return false;
+    const key = b.id || `${b.tripDate}_${b.customerName}_${b.totalAmount}`;
+    if (seenBookings.has(key)) return false;
+    seenBookings.add(key);
+    return true;
+  });
+  const bookingsById = new Map();
+  allValidBookings.forEach(b => {
+    if (b.id) bookingsById.set(String(b.id), b);
+  });
+  const fyBookings = allValidBookings.filter(b => {
+    const ms = parseDdMmYyyyToMs(b.tripDate);
+    if (ms === null) return fy.code === curFyCode;
+    return inFy(ms);
+  });
+
+  // 2. Deduplicate payments and filter inside Financial Year
+  const seenPayments = new Set();
+  const fyPayments = (state.payments || []).filter(p => {
+    if (!p) return false;
+    const key = p.id || `${p.paymentDate}_${p.paymentCategory}_${p.paidTo}_${p.amount}`;
+    if (seenPayments.has(key)) return false;
+    seenPayments.add(key);
+    const ms = parseDdMmYyyyToMs(p.paymentDate);
+    if (ms === null) return fy.code === curFyCode;
+    return inFy(ms);
+  });
+
+  // Collect linked incoming receipts per bookingId
+  const linkedPaidByBooking = new Map();
+  fyPayments.forEach(p => {
+    if (!p.bookingId || !isIncomingCustomerReceiptWeb(p)) return;
+    if (String(p.paymentStatus || '').trim().toLowerCase() !== 'paid') return;
+    const bid = String(p.bookingId);
+    linkedPaidByBooking.set(bid, (linkedPaidByBooking.get(bid) || 0) + Math.max(0, Number(p.amount) || 0));
+  });
+
+  // Track FY inflows/outflows & accrual items
+  let fyCashInflows = 0;
+  let fyBankInflows = 0;
+  let fyCashOutflows = 0;
+  let fyBankOutflows = 0;
+
+  // P&L Income accumulators
+  const cfgRentalAdd = Math.max(0, Number(cfg.vehicleRentalIncome) || 0);
+  const cfgOtherIncAdd = Math.max(0, Number(cfg.otherIncome) || 0);
+  let totalIncomeFromTrips = 0;
+  let vehicleRentalIncome = cfgRentalAdd;
+  let otherIncome = cfgOtherIncAdd;
+
+  // P&L Expense accumulators
+  const cfgOfficeAdd = Math.max(0, Number(cfg.officeExpensesAdd) || 0);
+  const cfgAdvAdd = Math.max(0, Number(cfg.advertisementAdd) || 0);
+  const cfgOtherExpAdd = Math.max(0, Number(cfg.otherExpensesAdd) || 0);
+  let fuelExpenses = 0;
+  let driverSalaryBata = 0;
+  let vehicleMaintenance = 0;
+  let tollParking = 0;
+  let vehicleInsurance = 0;
+  let vehiclePermitRoadTax = 0;
+  let totalEmiPayments = 0;
+  let officeExpenses = cfgOfficeAdd;
+  let advertisement = cfgAdvAdd;
+  let otherExpenses = cfgOtherExpAdd;
+
+  fyBankInflows += cfgRentalAdd + cfgOtherIncAdd;
+  fyBankOutflows += cfgOfficeAdd + cfgAdvAdd + cfgOtherExpAdd;
+
+  // Balance Sheet FY operational deltas
+  let fyBookingDues = 0;
+  let fyPendingIncomingReceipts = 0;
+  let fyOutputGstCollected = 0;
+  let fyPendingSundryCreditors = 0;
+  let fyPendingOutstandingExpenses = 0;
+  let fyPendingSalariesPayable = 0;
+
+  // 3. Process FY Bookings (All trip types -> Total Income from Trips + GST Payable + Receivables/Cash/Bank + Trip Expenses)
+  fyBookings.forEach(b => {
+    const grossAmt = Math.max(0, Number(b.totalAmount) || 0);
+    const gstAmt = Math.max(0, Number(b.gstAmount) || 0);
+    const netTripIncome = Math.max(0, grossAmt - gstAmt);
+    totalIncomeFromTrips += netTripIncome;
+    fyOutputGstCollected += gstAmt;
+
+    const isPaid = String(b.paymentStatus || '').trim().toLowerCase() === 'paid';
+    if (isPaid) {
+      if (isAccountsCashChannel(b.paymentChannel)) {
+        fyCashInflows += grossAmt;
+      } else {
+        fyBankInflows += grossAmt;
       }
-    },
-    depreciationBlocks: [
-      {
-        blockCode: 'BLOCK_MOTOR_VEHICLES',
-        assetCategory: 'MOTOR_CAR_COMMERCIAL',
-        methodDefault: 'WDV',
-        wdvRatePct: 15,
-        slmRatePct: 10,
-        halfYearCutoffMmDd: '10-04',
-        halfYearMultiplier: 0.5
+    } else {
+      const linkedPaid = Math.min(grossAmt, linkedPaidByBooking.get(String(b.id || '')) || 0);
+      if (linkedPaid > 0) {
+        // Cash/Bank inflow for linked receipt is credited when processing payments below,
+        // or if not present, unpaid due is reduced by linkedPaid:
+        fyBookingDues += Math.max(0, grossAmt - linkedPaid);
+      } else {
+        fyBookingDues += grossAmt;
       }
-    ],
-    presumptiveSchemes: [
-      {
-        code: 'PRESUMPTIVE_TRANSPORT',
-        label: 'Configurable Presumptive Fleet Scheme',
-        eligibleEntities: ['INDIVIDUAL_PROPRIETOR', 'PARTNERSHIP_FIRM'],
-        maxVehicles: 10,
-        perVehicleMonthlyDeemedProfit: 7500,
-        disallowAuditIfOpted: true
-      }
-    ],
-    itrFormRules: [
-      {
-        formCode: 'ITR-4',
-        label: 'ITR-4 (Presumptive Business)',
-        description: 'Configurable eligibility rule for small fleet operators',
-        entityTypes: ['INDIVIDUAL_PROPRIETOR', 'PARTNERSHIP_FIRM'],
-        priority: 1,
-        conditions: { entityTypes: ['INDIVIDUAL_PROPRIETOR', 'PARTNERSHIP_FIRM'], maxVehicles: 10, requiresAudit: false }
-      },
-      {
-        formCode: 'ITR-3',
-        label: 'ITR-3 (Regular Business Books)',
-        description: 'Configurable eligibility rule for audited / regular books',
-        entityTypes: ['INDIVIDUAL_PROPRIETOR', 'PARTNERSHIP_FIRM'],
-        priority: 2,
-        conditions: { entityTypes: ['INDIVIDUAL_PROPRIETOR', 'PARTNERSHIP_FIRM'] }
-      }
-    ]
-  };
-  ta.value = JSON.stringify(blankTemplate, null, 2);
-}
-
-function saveTaxRuleSetAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const rawJson = document.getElementById('acct-rule-json')?.value || '';
-  const fyInput = document.getElementById('acct-rule-fy')?.value || acct.activeFy;
-  const ayInput = document.getElementById('acct-rule-ay')?.value || '';
-  const entInput = document.getElementById('acct-rule-entity')?.value || acct.entityType;
-  try {
-    const parsed = JSON.parse(rawJson);
-    parsed.fy = fyInput || parsed.fy;
-    if (ayInput) parsed.ay = ayInput;
-    if (entInput) parsed.entityType = entInput;
-    state.accounting = eng.saveTaxRuleSetForFy(acct, parsed, actor);
-    state.acctError = '';
-    state.acctNotice = `Saved configurable FY ${parsed.fy} / AY ${parsed.ay} Tax, Depreciation & ITR ruleset.`;
-    saveUserData();
-  } catch (err) {
-    state.acctError = `Tax Ruleset error: ${err?.message || 'Invalid JSON or ruleset schema.'}`;
-    state.acctNotice = '';
-  }
-  renderApp();
-}
-
-function postAdjustmentVoucherAction(e) {
-  if (e) e.preventDefault();
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) return;
-  const acct = ensureAccountingState();
-  const actor = state.activeEmail || state.activeMobile || 'owner';
-  const dateVal = document.getElementById('acct-adj-date')?.value || '';
-  const drCode = document.getElementById('acct-adj-dr')?.value || '';
-  const crCode = document.getElementById('acct-adj-cr')?.value || '';
-  const amount = Math.round(Number(document.getElementById('acct-adj-amt')?.value || 0));
-  const narration = document.getElementById('acct-adj-narr')?.value || '';
-  const reason = document.getElementById('acct-adj-reason')?.value || '';
-  const linkedSourceKey = document.getElementById('acct-adj-link')?.value || '';
-
-  try {
-    if (!drCode || !crCode || drCode === crCode) {
-      throw new Error('Select two distinct ledgers for Debit and Credit.');
     }
-    if (amount <= 0) {
-      throw new Error('Adjustment amount must be greater than ₹0.');
+
+    const fuel = Math.max(0, Number(b.fuelExpense) || 0);
+    const bata = Math.max(0, Number(b.driverBata) || 0);
+    const toll = Math.max(0, Number(b.tollExpense) || 0);
+    const park = Math.max(0, Number(b.parkingExpense) || 0);
+    const other = Math.max(0, Number(b.otherExpense) || 0);
+
+    fuelExpenses += fuel;
+    driverSalaryBata += bata;
+    tollParking += toll + park;
+    otherExpenses += other;
+
+    const tripExpTotal = fuel + bata + toll + park + other;
+    if (tripExpTotal > 0) {
+      // Trip-level expenses default to Cash unless paymentChannel is strictly non-Cash
+      // Wait: booking.paymentChannel is usually how customer paid; fuel/bata/toll are typically Cash/petty cash
+      fyCashOutflows += tripExpTotal;
     }
-    state.accounting = eng.postAdjustmentVoucher(acct, {
-      date: dateVal,
-      narration,
-      reason,
-      linkedSourceKey,
-      lines: [
-        { accountCode: drCode, debit: amount, credit: 0, memo: narration || 'Adjustment Debit' },
-        { accountCode: crCode, debit: 0, credit: amount, memo: narration || 'Adjustment Credit' }
-      ]
-    }, actor);
-    state.acctError = '';
-    state.acctNotice = `Posted auditable adjustment voucher (${formatInr(amount)} Dr ${drCode} / Cr ${crCode}).`;
-    saveUserData();
-  } catch (err) {
-    state.acctError = err?.message || 'Could not post adjustment voucher.';
-    state.acctNotice = '';
+  });
+
+  // 4. Process FY Payments Ledger (Strict classification + Paid vs Pending separation)
+  const maintenancePaymentPool = [];
+  fyPayments.forEach(p => {
+    const amt = Math.max(0, Number(p.amount) || 0);
+    if (amt <= 0) return;
+    const isPaid = String(p.paymentStatus || 'Paid').trim().toLowerCase() === 'paid';
+    const isCash = isAccountsCashChannel(p.paymentChannel);
+    const cat = String(p.paymentCategory || '').trim().toLowerCase();
+    const payMs = parseDdMmYyyyToMs(p.paymentDate);
+
+    // Check Incoming Receipts
+    if (isIncomingCustomerReceiptWeb(p) || cat.includes('rental') || cat.includes('other income') || cat.includes('interest received') || cat.includes('commission received')) {
+      const linkedBooking = p.bookingId ? bookingsById.get(String(p.bookingId)) : null;
+      if (linkedBooking) {
+        // Linked booking receipt: only add to Cash/Bank if booking itself isn't already marked Paid
+        const bookingAlreadyPaid = String(linkedBooking.paymentStatus || '').trim().toLowerCase() === 'paid';
+        if (isPaid && !bookingAlreadyPaid) {
+          if (isCash) fyCashInflows += amt;
+          else fyBankInflows += amt;
+        }
+        return;
+      }
+
+      if (cat.includes('rental') || cat.includes('lease')) {
+        vehicleRentalIncome += amt;
+      } else {
+        otherIncome += amt;
+      }
+      if (isPaid) {
+        if (isCash) fyCashInflows += amt;
+        else fyBankInflows += amt;
+      } else {
+        fyPendingIncomingReceipts += amt;
+      }
+      return;
+    }
+
+    // Outgoing Expense / Liability Payment
+    let targetLiability = 'OUTSTANDING'; // 'SALARIES' | 'CREDITORS' | 'OUTSTANDING'
+
+    if (cat === 'emi payment' || cat === 'emi' || cat === 'emi payments' || cat.includes('emi')) {
+      totalEmiPayments += amt;
+      if (isPaid) {
+        if (isCash) fyCashOutflows += amt;
+        else fyBankOutflows += amt;
+      } else {
+        fyPendingOutstandingExpenses += amt;
+      }
+      return;
+    }
+
+    if (cat.includes('fuel') || cat.includes('diesel') || cat.includes('petrol') || cat.includes('cng')) {
+      fuelExpenses += amt;
+      targetLiability = 'OUTSTANDING';
+    } else if (cat.includes('salar') || cat.includes('bata') || cat.includes('wage')) {
+      driverSalaryBata += amt;
+      targetLiability = 'SALARIES';
+    } else if (cat.includes('maint') || cat.includes('service') || cat.includes('repair') || cat.includes('workshop') || cat.includes('spare')) {
+      vehicleMaintenance += amt;
+      maintenancePaymentPool.push({ amount: amt, dateMs: payMs || 0, matched: false });
+      targetLiability = String(p.paidTo || '').trim() ? 'CREDITORS' : 'OUTSTANDING';
+    } else if (cat.includes('toll') || cat.includes('parking') || cat.includes('fastag')) {
+      tollParking += amt;
+      targetLiability = 'OUTSTANDING';
+    } else if (cat.includes('insur')) {
+      vehicleInsurance += amt;
+      targetLiability = String(p.paidTo || '').trim() ? 'CREDITORS' : 'OUTSTANDING';
+    } else if (cat.includes('permit') || cat.includes('road tax') || cat.includes('fitness') || cat.includes('puc') || cat.includes('pollution') || cat.includes('rto')) {
+      vehiclePermitRoadTax += amt;
+      targetLiability = 'OUTSTANDING';
+    } else if (cat.includes('advert') || cat.includes('market') || cat.includes('promo')) {
+      advertisement += amt;
+      targetLiability = String(p.paidTo || '').trim() ? 'CREDITORS' : 'OUTSTANDING';
+    } else if (
+      cat.includes('office') || cat.includes('business expense') || cat === 'rent' || cat.includes('rent') ||
+      cat.includes('utilit') || cat.includes('electric') || cat.includes('internet') ||
+      cat.includes('food') || cat.includes('stationery')
+    ) {
+      officeExpenses += amt;
+      targetLiability = 'OUTSTANDING';
+    } else {
+      otherExpenses += amt;
+      targetLiability = String(p.paidTo || '').trim() ? 'CREDITORS' : 'OUTSTANDING';
+    }
+
+    if (isPaid) {
+      if (isCash) fyCashOutflows += amt;
+      else fyBankOutflows += amt;
+    } else {
+      if (targetLiability === 'SALARIES') fyPendingSalariesPayable += amt;
+      else if (targetLiability === 'CREDITORS') fyPendingSundryCreditors += amt;
+      else fyPendingOutstandingExpenses += amt;
+    }
+  });
+
+  // 5. Process Vehicle Maintenance Logs from Fleet (with strict deduplication against Maintenance Payments)
+  const seenVehicles = new Set();
+  const dedupVehicles = (state.vehicles || []).filter(v => {
+    if (!v) return false;
+    const key = v.id || `${v.registrationNumber}_${v.modelName}_${v.maintenanceCost}`;
+    if (seenVehicles.has(key)) return false;
+    seenVehicles.add(key);
+    return true;
+  });
+
+  let deduplicatedMaintSkipped = 0;
+  dedupVehicles.forEach(v => {
+    const history = getVehicleServiceHistoryList(v);
+    history.forEach(rec => {
+      const cost = Math.max(0, Number(rec && rec.cost) || 0);
+      if (cost <= 0) return;
+      const srvMs = parseDdMmYyyyToMs(rec.serviceDate);
+      if (srvMs !== null) {
+        if (!inFy(srvMs)) return;
+      } else if (fy.code !== curFyCode) {
+        return;
+      }
+
+      // Check if an identical Maintenance Payment already exists within +-3 days
+      const matchIdx = maintenancePaymentPool.findIndex(mp => {
+        if (mp.matched) return false;
+        if (Math.round(mp.amount) !== Math.round(cost)) return false;
+        if (!mp.dateMs || !srvMs) return true;
+        return Math.abs(mp.dateMs - srvMs) <= 3 * 86400000;
+      });
+      if (matchIdx >= 0) {
+        maintenancePaymentPool[matchIdx].matched = true;
+        deduplicatedMaintSkipped += cost;
+        return;
+      }
+
+      vehicleMaintenance += cost;
+      fyBankOutflows += cost;
+    });
+  });
+
+  // 6. EMI Interest vs Loan Principal Separation (keeping Assets == Liabilities + Capital invariant)
+  let vehicleEmiInterest = 0;
+  let emiPrincipalReduction = 0;
+  if (totalEmiPayments > 0) {
+    const rawInterest = cfg.emiInterestOverride > 0
+      ? Math.min(totalEmiPayments, Math.round(cfg.emiInterestOverride))
+      : Math.round(totalEmiPayments * ((Number(cfg.emiInterestPercent) || 0) / 100));
+    const rawPrincipal = Math.max(0, totalEmiPayments - rawInterest);
+    emiPrincipalReduction = Math.min(Math.max(0, Number(cfg.openingVehicleLoans) || 0), rawPrincipal);
+    vehicleEmiInterest = rawInterest + Math.max(0, rawPrincipal - emiPrincipalReduction);
   }
-  renderApp();
-}
 
-function renderAccountingPhase12View(precomputedDryRun) {
-  const eng = window.FleetCrmAccountingEngine;
-  if (!eng) {
-    return `<div class="acct-sheet-card"><p>Accounting Engine script is loading. Please refresh the page.</p></div>`;
-  }
-  const acct = ensureAccountingState();
-  const fyFilter = state.acctDryRunFyFilter === 'ALL' ? '' : acct.activeFy;
-  const dry = precomputedDryRun || eng.runAccountingDryRun(state, acct, { fyFilter });
-  state._lastDryRunResult = dry;
+  // 7. Fixed Assets & Depreciation
+  const fyVehiclesDep = Math.max(0, Number(cfg.vehiclesDepreciationFy) || 0);
+  const fyOfficeEquipDep = Math.max(0, Number(cfg.officeEquipDepreciationFy) || 0);
+  const fyFurnitureDep = Math.max(0, Number(cfg.furnitureDepreciationFy) || 0);
+  const totalDepreciation = fyVehiclesDep + fyOfficeEquipDep + fyFurnitureDep;
 
-  const fyOptions = getAccountingFyOptions(acct);
-  const activeTab = state.acctSetupTab || 'DRY_RUN';
-  const isLocked = Boolean(acct.fyLocks[acct.activeFy]?.locked);
-  const vc = dry.validationChecks;
+  const vehiclesGross = Math.max(0, Number(cfg.vehiclesGross) || 0);
+  const vehiclesAccDep = Math.max(0, Number(cfg.vehiclesAccDepOpening) || 0) + fyVehiclesDep;
+  const netVehicles = vehiclesGross - vehiclesAccDep;
 
-  const subTabs = [
-    { key: 'DRY_RUN', label: `Dry-Run & Review Queue (${dry.pendingReviewItems.length})` },
-    { key: 'FY_OPENING', label: 'FY & Opening Balances' },
-    { key: 'LOANS_ASSETS', label: `Loans & Assets (${acct.loans.length + acct.assets.length})` },
-    { key: 'TAX_RULES', label: 'FY/AY Tax Rules Config' },
-    { key: 'ADJUSTMENTS_AUDIT', label: `Adjustments & Audit Log (${acct.auditLogs.length})` }
-  ];
+  const officeEquipGross = Math.max(0, Number(cfg.officeEquipGross) || 0);
+  const officeEquipAccDep = Math.max(0, Number(cfg.officeEquipAccDepOpening) || 0) + fyOfficeEquipDep;
+  const netOfficeEquip = officeEquipGross - officeEquipAccDep;
 
-  const heroHtml = `
-    <div class="rp-hero-bar">
-      <div class="rp-hero-left">
-        <button type="button" class="back-white-btn" onclick="setReportsSubView('EXPENSES')" title="Back to Expenses Report">&#8592;</button>
-        <div class="rp-hero-icon-tile" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        </div>
-        <div>
-          <h2 class="rp-hero-title">Double-Entry Accounting Engine &amp; FY Setup (Phase 1 &amp; 2)</h2>
-          <div class="rp-hero-breadcrumb">Home &rsaquo; Reports &rsaquo; Accounting Engine &bull; FY ${escapeHtml(acct.activeFy)} (AY ${escapeHtml(dry.ay || '')}) &bull; ${isLocked ? 'LOCKED' : 'OPEN'}</div>
-        </div>
-      </div>
+  const furnitureGross = Math.max(0, Number(cfg.furnitureGross) || 0);
+  const furnitureAccDep = Math.max(0, Number(cfg.furnitureAccDepOpening) || 0) + fyFurnitureDep;
+  const netFurniture = furnitureGross - furnitureAccDep;
 
-      <div class="rp-hero-controls">
-        <select class="acct-hero-select" aria-label="Active Financial Year" onchange="changeAccountingActiveFy(this.value)">
-          ${fyOptions.map(fy => `<option value="${escapeHtml(fy)}" ${fy === acct.activeFy ? 'selected' : ''}>FY ${escapeHtml(fy)}</option>`).join('')}
-        </select>
-        <select class="acct-hero-select" aria-label="Dry-Run Scope" onchange="setAcctFyFilterMode(this.value)">
-          <option value="ACTIVE" ${state.acctDryRunFyFilter !== 'ALL' ? 'selected' : ''}>Scope: Active FY (${escapeHtml(acct.activeFy)})</option>
-          <option value="ALL" ${state.acctDryRunFyFilter === 'ALL' ? 'selected' : ''}>Scope: All FYs Combined</option>
-        </select>
-        <button type="button" class="rp-date-btn" onclick="runAccountingDryRunAction()">Run Dry-Run Preview</button>
-        <button type="button" class="rp-export-btn" ${dry.proposedJournals.length === 0 || isLocked ? 'disabled style="opacity:0.55; cursor:not-allowed;"' : ''} onclick="postValidatedDryRunAction()">
-          Post Validated Vouchers (${dry.proposedJournals.length})
-        </button>
-      </div>
-    </div>
-  `;
+  const totalFixedAssets = netVehicles + netOfficeEquip + netFurniture;
 
-  const alertHtml = `
-    ${state.acctNotice ? `<div class="acct-alert pass">${escapeHtml(state.acctNotice)}</div>` : ''}
-    ${state.acctError ? `<div class="acct-alert fail">${escapeHtml(state.acctError)}</div>` : ''}
-  `;
+  // Opening Fixed Assets (before current FY depreciation)
+  const openingNetFixedAssets =
+    (vehiclesGross - Math.max(0, Number(cfg.vehiclesAccDepOpening) || 0)) +
+    (officeEquipGross - Math.max(0, Number(cfg.officeEquipAccDepOpening) || 0)) +
+    (furnitureGross - Math.max(0, Number(cfg.furnitureAccDepOpening) || 0));
 
-  const tabsHtml = `
-    <div class="acct-subtabs-bar">
-      ${subTabs.map(t => `
-        <button type="button" class="acct-subtab-btn ${activeTab === t.key ? 'active' : ''}" onclick="setAcctSetupTab('${t.key}')">${escapeHtml(t.label)}</button>
-      `).join('')}
-    </div>
-  `;
+  // 8. P&L Totals
+  const totalIncome = totalIncomeFromTrips + vehicleRentalIncome + otherIncome;
+  const totalExpenses =
+    fuelExpenses +
+    driverSalaryBata +
+    vehicleMaintenance +
+    tollParking +
+    vehicleInsurance +
+    vehiclePermitRoadTax +
+    vehicleEmiInterest +
+    officeExpenses +
+    advertisement +
+    totalDepreciation +
+    otherExpenses;
+  const netProfit = totalIncome - totalExpenses;
 
-  const verifyStripHtml = `
-    <div class="acct-verify-grid">
-      <div class="acct-verify-card">
-        <div class="acct-verify-lbl">Double-Entry Vouchers</div>
-        <div class="acct-verify-val ${vc.allVouchersBalanced ? 'pass' : 'fail'}">${vc.allVouchersBalanced ? 'BALANCED (Dr = Cr)' : 'IMBALANCE'}</div>
-        <div class="acct-verify-sub">Proposed Dr: ${formatInr(vc.totalProposedDebit)}</div>
-      </div>
-      <div class="acct-verify-card">
-        <div class="acct-verify-lbl">Trial Balance (${escapeHtml(dry.targetFy)})</div>
-        <div class="acct-verify-val ${vc.trialBalanceBalanced ? 'pass' : 'fail'}">${vc.trialBalanceBalanced ? 'RECONCILED' : `DIFF ${formatInr(vc.trialBalanceDiff)}`}</div>
-        <div class="acct-verify-sub">Closing Dr/Cr: ${formatInr(dry.trialBalancePreview.totalClosingDr)}</div>
-      </div>
-      <div class="acct-verify-card">
-        <div class="acct-verify-lbl">Balance Sheet (A = L + E)</div>
-        <div class="acct-verify-val ${vc.balanceSheetBalanced ? 'pass' : 'fail'}">${vc.balanceSheetBalanced ? 'BALANCED' : `DIFF ${formatInr(vc.balanceSheetDiff)}`}</div>
-        <div class="acct-verify-sub">Assets: ${formatInr(dry.balanceSheetPreview.totalAssets)}</div>
-      </div>
-      <div class="acct-verify-card">
-        <div class="acct-verify-lbl">Duplicate Guard</div>
-        <div class="acct-verify-val ${vc.duplicateSourceKeysFound === 0 ? 'pass' : 'fail'}">${vc.duplicateSourceKeysFound === 0 ? '0 DUPLICATES' : `${vc.duplicateSourceKeysFound} FOUND`}</div>
-        <div class="acct-verify-sub">Posted: ${dry.alreadyPosted.length} &bull; Ignored: ${dry.ignoredDuplicates.length}</div>
-      </div>
-      <div class="acct-verify-card">
-        <div class="acct-verify-lbl">Review Queue Gate</div>
-        <div class="acct-verify-val ${vc.pendingReviewCount === 0 ? 'pass' : 'warn'}">${vc.pendingReviewCount} PENDING</div>
-        <div class="acct-verify-sub">Uncertain items held safely</div>
-      </div>
-    </div>
-  `;
+  // 9. Balance Sheet Liabilities
+  const vehicleLoans = Math.max(0, (Number(cfg.openingVehicleLoans) || 0) - emiPrincipalReduction);
+  const otherTermLoans = Math.max(0, Number(cfg.otherTermLoans) || 0);
+  const totalLongTermLiabilities = vehicleLoans + otherTermLoans;
 
-  let tabBodyHtml = '';
-  if (activeTab === 'DRY_RUN') {
-    tabBodyHtml = renderAcctDryRunTab(eng, acct, dry);
-  } else if (activeTab === 'FY_OPENING') {
-    tabBodyHtml = renderAcctFyOpeningTab(eng, acct, fyOptions);
-  } else if (activeTab === 'LOANS_ASSETS') {
-    tabBodyHtml = renderAcctLoansAssetsTab(eng, acct, dry);
-  } else if (activeTab === 'TAX_RULES') {
-    tabBodyHtml = renderAcctTaxRulesTab(eng, acct, dry, fyOptions);
+  const sundryCreditors = Math.max(0, Number(cfg.openingSundryCreditors) || 0) + fyPendingSundryCreditors;
+  const outstandingExpenses = Math.max(0, Number(cfg.openingOutstandingExpenses) || 0) + fyPendingOutstandingExpenses;
+  const salariesPayable = Math.max(0, Number(cfg.openingSalariesPayable) || 0) + fyPendingSalariesPayable;
+  const gstPaid = Math.max(0, Number(cfg.gstPaid) || 0);
+  const gstPayable = (Number(cfg.openingGstPayable) || 0) + fyOutputGstCollected - gstPaid;
+  const tdsPayable = Math.max(0, Number(cfg.tdsPayable) || 0);
+  const otherCurrentLiabilities = Math.max(0, Number(cfg.otherCurrentLiabilities) || 0);
+  const totalCurrentLiabilities =
+    sundryCreditors +
+    outstandingExpenses +
+    salariesPayable +
+    gstPayable +
+    tdsPayable +
+    otherCurrentLiabilities;
+
+  // 10. Non-Cash Current Assets & Opening Reconciliation
+  const customerReceivables = Math.max(0, Number(cfg.openingReceivables) || 0) + fyBookingDues + fyPendingIncomingReceipts;
+  const securityDeposits = Math.max(0, Number(cfg.securityDeposits) || 0);
+  const prepaidExpenses = Math.max(0, Number(cfg.prepaidExpenses) || 0);
+  const otherCurrentAssets = Math.max(0, Number(cfg.otherCurrentAssets) || 0);
+
+  const openingCash = Math.max(0, Number(cfg.openingCash) || 0);
+  const openingNonCashAssets =
+    openingNetFixedAssets +
+    Math.max(0, Number(cfg.openingReceivables) || 0) +
+    securityDeposits +
+    prepaidExpenses +
+    otherCurrentAssets;
+  const openingLiabilities =
+    Math.max(0, Number(cfg.openingVehicleLoans) || 0) +
+    otherTermLoans +
+    Math.max(0, Number(cfg.openingSundryCreditors) || 0) +
+    Math.max(0, Number(cfg.openingOutstandingExpenses) || 0) +
+    Math.max(0, Number(cfg.openingSalariesPayable) || 0) +
+    Math.max(0, Number(cfg.openingGstPayable) || 0) +
+    tdsPayable +
+    otherCurrentLiabilities;
+
+  const drawings = Math.max(0, Number(cfg.drawings) || 0);
+  const capitalIntroduced = Math.max(0, Number(cfg.capitalIntroduced) || 0);
+
+  let effectiveOpeningBank = Math.max(0, Number(cfg.openingBank) || 0);
+  let proprietorCapital = 0;
+
+  if (cfg.capitalMode === 'FIXED') {
+    proprietorCapital = Math.max(0, Number(cfg.proprietorCapitalFixed) || 0) + capitalIntroduced;
+    // Adjust opening Bank so Opening Balance Sheet balances identically
+    effectiveOpeningBank = (proprietorCapital - capitalIntroduced) + openingLiabilities - (openingNonCashAssets + openingCash);
   } else {
-    tabBodyHtml = renderAcctAdjustmentsAuditTab(eng, acct);
+    proprietorCapital = (openingNonCashAssets + openingCash + effectiveOpeningBank) - openingLiabilities + capitalIntroduced;
   }
 
-  return `${heroHtml}${alertHtml}${tabsHtml}${verifyStripHtml}${tabBodyHtml}`;
+  const closingCapital = proprietorCapital + netProfit - drawings;
+
+  // Compute Closing Cash in Hand & Bank Balances cleanly from FY cash/bank movements
+  let cashInHand = openingCash + fyCashInflows - fyCashOutflows;
+  let bankBalances = effectiveOpeningBank + fyBankInflows - fyBankOutflows + capitalIntroduced - drawings - gstPaid;
+
+  // Automatic Cash-from-Bank contra if cash outflows exceed petty cash while Bank has funds
+  if (cashInHand < 0 && bankBalances > 0) {
+    const contra = Math.min(bankBalances, Math.abs(cashInHand));
+    cashInHand += contra;
+    bankBalances -= contra;
+  }
+
+  const totalCurrentAssets =
+    cashInHand +
+    bankBalances +
+    customerReceivables +
+    securityDeposits +
+    prepaidExpenses +
+    otherCurrentAssets;
+
+  const totalAssets = totalFixedAssets + totalCurrentAssets;
+  const totalLiabilitiesAndCapital = closingCapital + totalLongTermLiabilities + totalCurrentLiabilities;
+  const balanceDifference = Math.round(totalAssets - totalLiabilitiesAndCapital);
+
+  return {
+    fy,
+    cfg,
+    meta: getAccountsCompanyHeaderMeta(),
+    deduplicatedMaintSkipped,
+    bookingsCount: fyBookings.length,
+    paymentsCount: fyPayments.length,
+    pnl: {
+      totalIncomeFromTrips,
+      vehicleRentalIncome,
+      otherIncome,
+      totalIncome,
+      fuelExpenses,
+      driverSalaryBata,
+      vehicleMaintenance,
+      tollParking,
+      vehicleInsurance,
+      vehiclePermitRoadTax,
+      vehicleEmiInterest,
+      officeExpenses,
+      advertisement,
+      depreciation: totalDepreciation,
+      otherExpenses,
+      totalExpenses,
+      netProfit
+    },
+    bs: {
+      vehiclesGross,
+      vehiclesAccDep,
+      netVehicles,
+      officeEquipGross,
+      officeEquipAccDep,
+      netOfficeEquip,
+      furnitureGross,
+      furnitureAccDep,
+      netFurniture,
+      totalFixedAssets,
+      cashInHand,
+      bankBalances,
+      customerReceivables,
+      securityDeposits,
+      prepaidExpenses,
+      otherCurrentAssets,
+      totalCurrentAssets,
+      totalAssets,
+      proprietorCapital,
+      currentYearProfit: netProfit,
+      drawings,
+      closingCapital,
+      vehicleLoans,
+      otherTermLoans,
+      totalLongTermLiabilities,
+      sundryCreditors,
+      outstandingExpenses,
+      salariesPayable,
+      gstPayable,
+      tdsPayable,
+      otherCurrentLiabilities,
+      totalCurrentLiabilities,
+      totalLiabilitiesAndCapital,
+      balanceDifference
+    }
+  };
 }
 
-function renderAcctDryRunTab(eng, acct, dry) {
-  const accountOptionsHtml = (suggestedCodes = []) => {
-    const sugSet = new Set(suggestedCodes || []);
-    const sorted = [...eng.CHART_OF_ACCOUNTS].sort((a, b) => {
-      const aS = sugSet.has(a.code) ? 0 : 1;
-      const bS = sugSet.has(b.code) ? 0 : 1;
-      if (aS !== bS) return aS - bS;
-      return a.code.localeCompare(b.code);
-    });
-    return sorted.map(a => `<option value="${escapeHtml(a.code)}">${escapeHtml(a.code)} — ${escapeHtml(a.name)}${sugSet.has(a.code) ? ' (Suggested)' : ''}</option>`).join('');
-  };
-
-  const reviewHtml = dry.pendingReviewItems.length === 0
-    ? `<div class="acct-empty-pass">All scanned transactions in this scope classified cleanly or have confirmed review decisions. Zero uncertain items pending.</div>`
-    : `<div class="acct-review-list">
-        ${dry.pendingReviewItems.map((item, idx) => {
-          const isEmi = ['MISSING_EMI_LOAN_LINK', 'AMBIGUOUS_EMI_LOAN_MATCH', 'EXPLICIT_EMI_SPLIT_MISMATCH', 'INTEREST_EXCEEDS_EMI_REQUIRES_CONFIRMATION'].includes(item.reasonCode);
-          const isMaintDup = item.reasonCode === 'POSSIBLE_MAINTENANCE_DUPLICATE';
-          const isBookingWarn = item.reasonCode === 'BOOKING_TOTAL_MISMATCH' || item.reasonCode === 'INCOMPLETE_GST_BREAKUP';
-
-          let controlsHtml = '';
-          if (isEmi) {
-            const loanOpts = (acct.loans || []).map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.loanName || l.lenderName)} (${escapeHtml(l.vehicleNumber || 'Fleet')} • EMI ${formatInr(l.emiAmount)})</option>`).join('');
-            controlsHtml = `
-              <div class="acct-rev-controls">
-                ${acct.loans.length > 0 ? `
-                  <div class="acct-rev-inline">
-                    <select id="acct-rev-loan-${idx}" class="acct-input-sm">
-                      <option value="">-- Link Vehicle Loan --</option>
-                      ${loanOpts}
-                    </select>
-                    <button type="button" class="acct-btn-primary-sm" onclick="resolvePendingReviewByIndex(${idx}, 'LINK_EMI_LOAN')">Confirm Loan Link</button>
-                  </div>
-                ` : ''}
-                <div class="acct-rev-inline">
-                  <input type="number" id="acct-rev-emi-prin-${idx}" class="acct-input-sm" style="width:120px;" placeholder="Principal (₹)" min="0" />
-                  <input type="number" id="acct-rev-emi-int-${idx}" class="acct-input-sm" style="width:120px;" placeholder="Interest (₹)" min="0" />
-                  <button type="button" class="acct-btn-primary-sm" onclick="resolvePendingReviewByIndex(${idx}, 'CONFIRMED_EMI_SPLIT')">Confirm Split</button>
-                </div>
-              </div>
-            `;
-          } else if (isMaintDup) {
-            controlsHtml = `
-              <div class="acct-rev-controls">
-                <button type="button" class="acct-btn-primary-sm" onclick="resolvePendingReviewByIndex(${idx}, 'CONFIRM_SEPARATE_EXPENSE')">Confirm Separate Expense</button>
-                <button type="button" class="acct-btn-muted-sm" onclick="resolvePendingReviewByIndex(${idx}, 'MARK_DUPLICATE_IGNORE')">Mark Duplicate (Ignore)</button>
-              </div>
-            `;
-          } else if (isBookingWarn) {
-            controlsHtml = `
-              <div class="acct-rev-controls">
-                <button type="button" class="acct-btn-primary-sm" onclick="resolvePendingReviewByIndex(${idx}, 'CONFIRM_BOOKING_AS_IS')">Confirm As-Is</button>
-                <button type="button" class="acct-btn-muted-sm" onclick="resolvePendingReviewByIndex(${idx}, 'MARK_DUPLICATE_IGNORE')">Exclude from Books</button>
-              </div>
-            `;
-          } else {
-            controlsHtml = `
-              <div class="acct-rev-controls">
-                <select id="acct-rev-acc-${idx}" class="acct-input-sm">
-                  <option value="">-- Select Target Ledger --</option>
-                  ${accountOptionsHtml(item.suggestedAccounts)}
-                </select>
-                <button type="button" class="acct-btn-primary-sm" onclick="resolvePendingReviewByIndex(${idx}, 'CONFIRMED_ACCOUNT')">Confirm Ledger</button>
-                <button type="button" class="acct-btn-muted-sm" onclick="resolvePendingReviewByIndex(${idx}, 'MARK_DUPLICATE_IGNORE')">Mark Duplicate</button>
-              </div>
-            `;
-          }
-
-          return `
-            <div class="acct-review-card">
-              <div class="acct-review-top">
-                <div>
-                  <span class="acct-badge warn">${escapeHtml(item.reasonCode)}</span>
-                  <span class="acct-badge info">${escapeHtml(item.sourceModule)}</span>
-                  <span style="font-size:12px; color:#475569; margin-left:6px;">${escapeHtml(item.dateIso || 'No Date')} &bull; FY ${escapeHtml(item.fy || '—')}</span>
-                </div>
-                <div style="font-size:15px; font-weight:800; color:#0F172A;">${formatInr(item.amount)}</div>
-              </div>
-              <div style="font-weight:700; color:#0F172A; margin:6px 0 3px;">${escapeHtml(item.narration)}</div>
-              <div style="font-size:12.5px; color:#92400E; margin-bottom:10px;">${escapeHtml(item.reasonMessage)}</div>
-              ${controlsHtml}
-            </div>
-          `;
-        }).join('')}
-      </div>`;
-
-  const proposedRowsHtml = dry.proposedJournals.length === 0
-    ? `<tr><td colspan="6" style="text-align:center; padding:22px; color:#64748B;">No new unposted vouchers pending in this dry-run scope.</td></tr>`
-    : dry.proposedJournals.map((v, idx) => {
-        const linesDesc = (v.lines || []).map(ln => {
-          const acc = eng.getAccount(ln.accountCode);
-          const side = ln.debit > 0 ? `Dr ${formatInr(ln.debit)}` : `Cr ${formatInr(ln.credit)}`;
-          return `<div class="acct-line-pill ${ln.debit > 0 ? 'dr' : 'cr'}">${escapeHtml(ln.accountCode)} ${escapeHtml(acc ? acc.name : '')}: <strong>${side}</strong></div>`;
-        }).join('');
-        return `
-          <tr>
-            <td>${idx + 1}</td>
-            <td style="white-space:nowrap;">${escapeHtml(v.dateIso)}<div style="font-size:11px; color:#64748B;">FY ${escapeHtml(v.fy)}</div></td>
-            <td><span class="acct-badge info">${escapeHtml(v.sourceModule)}</span></td>
-            <td><strong>${escapeHtml(v.narration)}</strong></td>
-            <td><div class="acct-lines-col">${linesDesc}</div></td>
-            <td class="rp-amount-cell">${formatInr(v.totalDebit)}</td>
-          </tr>
-        `;
-      }).join('');
-
-  const gst = dry.gstSummaryPreview;
-  const pl = dry.plPreview;
-  const bs = dry.balanceSheetPreview;
+function renderAccountsPnlSheetHtml(data) {
+  const { fy, meta, pnl } = data;
+  const incomeRows = [
+    { label: 'Total Income from Trips', val: pnl.totalIncomeFromTrips },
+    { label: 'Vehicle Rental Income', val: pnl.vehicleRentalIncome },
+    { label: 'Other Income', val: pnl.otherIncome }
+  ];
+  const expenseRows = [
+    { label: 'Fuel Expenses', val: pnl.fuelExpenses },
+    { label: 'Driver Salary / Bata', val: pnl.driverSalaryBata },
+    { label: 'Vehicle Maintenance', val: pnl.vehicleMaintenance },
+    { label: 'Toll & Parking', val: pnl.tollParking },
+    { label: 'Vehicle Insurance', val: pnl.vehicleInsurance },
+    { label: 'Vehicle Permit & Road Tax', val: pnl.vehiclePermitRoadTax },
+    { label: 'Vehicle EMI Interest', val: pnl.vehicleEmiInterest },
+    { label: 'Office Expenses', val: pnl.officeExpenses },
+    { label: 'Advertisement', val: pnl.advertisement },
+    { label: 'Depreciation', val: pnl.depreciation },
+    { label: 'Other Expenses', val: pnl.otherExpenses }
+  ];
+  const isLoss = pnl.netProfit < 0;
 
   return `
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Dry-Run Financial Snapshot (${escapeHtml(dry.targetFy)})</h3>
-          <div class="acct-card-sub">Preview of P&amp;L, Balance Sheet Equation &amp; GST Ledgers before committing vouchers</div>
+    <div class="acct-pl-frame">
+      <div class="acct-pl-header">
+        <div class="acct-pl-company">${escapeHtml(meta.companyName)}</div>
+        <div class="acct-pl-meta">[${escapeHtml(meta.address)}]</div>
+        <div class="acct-pl-meta">[Phone: ${escapeHtml(meta.phone)}] [Email: ${escapeHtml(meta.email)}]</div>
+        <div class="acct-pl-title">Profit &amp; Loss Statement</div>
+        <div class="acct-pl-period">
+          <span>For the Period Ended ${escapeHtml(fy.asOfLabel)}</span>
+          <span class="acct-pl-period-rule" aria-hidden="true"></span>
         </div>
       </div>
-      <div class="acct-snapshot-grid">
-        <div class="acct-snap-box">
-          <div class="acct-snap-title">Profit &amp; Loss Preview</div>
-          <div class="acct-snap-row"><span>Total Operating Income</span><strong>${formatInr(pl.totalIncome)}</strong></div>
-          <div class="acct-snap-row"><span>Direct Trip Expenses</span><strong>${formatInr(pl.directExpenses)}</strong></div>
-          <div class="acct-snap-row"><span>Indirect Opex + Finance</span><strong>${formatInr(pl.indirectExpenses + pl.financeCosts)}</strong></div>
-          <div class="acct-snap-row total"><span>Net Profit (Before Tax)</span><strong class="${pl.netProfit >= 0 ? 'acct-txt-pass' : 'acct-txt-fail'}">${formatInr(pl.netProfit)}</strong></div>
-        </div>
-        <div class="acct-snap-box">
-          <div class="acct-snap-title">Balance Sheet Equation</div>
-          <div class="acct-snap-row"><span>Total Assets</span><strong>${formatInr(bs.totalAssets)}</strong></div>
-          <div class="acct-snap-row"><span>Total Liabilities</span><strong>${formatInr(bs.totalLiabilities)}</strong></div>
-          <div class="acct-snap-row"><span>Equity + Current Profit</span><strong>${formatInr(bs.totalEquityWithProfit)}</strong></div>
-          <div class="acct-snap-row total"><span>Assets &minus; (L + E)</span><strong class="${bs.isBalanced ? 'acct-txt-pass' : 'acct-txt-fail'}">${formatInr(bs.difference)}</strong></div>
-        </div>
-        <div class="acct-snap-box">
-          <div class="acct-snap-title">GST Ledger Reconciliation</div>
-          <div class="acct-snap-row"><span>Output CGST + SGST</span><strong>${formatInr(gst.outputCgst + gst.outputSgst)}</strong></div>
-          <div class="acct-snap-row"><span>Output IGST</span><strong>${formatInr(gst.outputIgst)}</strong></div>
-          <div class="acct-snap-row"><span>Total Input GST Credit</span><strong>${formatInr(gst.totalInputGst)}</strong></div>
-          <div class="acct-snap-row total"><span>Net GST Payable</span><strong>${formatInr(gst.netGstPayable)}</strong></div>
-        </div>
-      </div>
-    </div>
 
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Review &amp; Confirmation Queue (${dry.pendingReviewItems.length})</h3>
-          <div class="acct-card-sub">Uncertain categories, unlinked EMIs, booking mismatches &amp; possible duplicates stop here for explicit confirmation</div>
-        </div>
-      </div>
-      ${reviewHtml}
-    </div>
-
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Proposed Double-Entry Vouchers (${dry.proposedJournals.length})</h3>
-          <div class="acct-card-sub">Every voucher enforces sum(Debit) === sum(Credit) and deterministic sourceKey idempotency</div>
-        </div>
-      </div>
-      <div class="rp-table-wrap">
-        <table class="rp-table">
-          <thead>
+      <table class="acct-pl-table">
+        <colgroup>
+          <col class="acct-pl-col-label" />
+          <col class="acct-pl-col-amt" />
+          <col class="acct-pl-col-amt" />
+        </colgroup>
+        <thead>
+          <tr class="acct-pl-sec-row">
+            <th>Income</th>
+            <th class="acct-pl-rupee">₹</th>
+            <th class="acct-pl-rupee">₹</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${incomeRows.map(r => `
             <tr>
-              <th style="width:40px;">#</th>
-              <th>Date / FY</th>
-              <th>Module</th>
-              <th>Narration</th>
-              <th>Double-Entry Lines (Dr / Cr)</th>
-              <th class="rp-col-amount">Amount</th>
+              <td class="acct-pl-item-label">${escapeHtml(r.label)}</td>
+              <td class="acct-pl-num">${formatAccountPlainInr(r.val)}</td>
+              <td class="acct-pl-num"></td>
             </tr>
-          </thead>
-          <tbody>${proposedRowsHtml}</tbody>
-        </table>
-      </div>
-    </div>
-
-    ${dry.ignoredDuplicates.length > 0 ? `
-      <div class="acct-sheet-card">
-        <div class="acct-card-head">
-          <div>
-            <h3 class="rp-section-heading">Confirmed Duplicates / Excluded Entries (${dry.ignoredDuplicates.length})</h3>
-          </div>
-        </div>
-        <div class="acct-ignored-list">
-          ${dry.ignoredDuplicates.map(ig => `
-            <div class="acct-ignored-row">
-              <div><strong>${escapeHtml(ig.sourceKey)}</strong> &bull; ${escapeHtml(ig.narration)} <span style="color:#64748B;">(${escapeHtml(ig.reason)})</span></div>
-              <button type="button" class="acct-btn-muted-sm" data-source-key="${escapeHtml(ig.sourceKey)}" onclick="undoIgnoredDuplicateDecision(this.getAttribute('data-source-key'))">Restore</button>
-            </div>
           `).join('')}
-        </div>
-      </div>
-    ` : ''}
+          <tr class="acct-pl-total-row">
+            <td>Total Income</td>
+            <td class="acct-pl-num"></td>
+            <td class="acct-pl-num">${formatAccountPlainInr(pnl.totalIncome)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="acct-pl-table">
+        <colgroup>
+          <col class="acct-pl-col-label" />
+          <col class="acct-pl-col-amt" />
+          <col class="acct-pl-col-amt" />
+        </colgroup>
+        <thead>
+          <tr class="acct-pl-sec-row">
+            <th>Expenses</th>
+            <th></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${expenseRows.map(r => `
+            <tr>
+              <td class="acct-pl-item-label">${escapeHtml(r.label)}</td>
+              <td class="acct-pl-num">${formatAccountPlainInr(r.val)}</td>
+              <td class="acct-pl-num"></td>
+            </tr>
+          `).join('')}
+          <tr class="acct-pl-total-row">
+            <td>Total Expenses</td>
+            <td class="acct-pl-num"></td>
+            <td class="acct-pl-num">${formatAccountPlainInr(pnl.totalExpenses)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table class="acct-pl-table last">
+        <colgroup>
+          <col class="acct-pl-col-label" />
+          <col class="acct-pl-col-amt" />
+          <col class="acct-pl-col-amt" />
+        </colgroup>
+        <tbody>
+          <tr class="acct-pl-total-row acct-pl-profit-row">
+            <td>Profit / Loss</td>
+            <td class="acct-pl-num"></td>
+            <td class="acct-pl-num ${isLoss ? 'loss-val' : ''}">${formatAccountPlainInr(pnl.netProfit)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   `;
 }
 
-function renderAcctFyOpeningTab(eng, acct, fyOptions) {
-  const editFy = state.acctOpeningEditFy || acct.activeFy;
-  const existingOb = acct.openingBalancesByFy[editFy] || {};
-  const isEditFyLocked = Boolean(acct.fyLocks[editFy]?.locked);
-  const keyCodes = ['1001', '1002', '1003', '1004', '1101', '1102', '1103', '2001', '2002', '2003', '2004', '2005', '2007', '3001', '3002', '3003'];
-  Object.keys(existingOb).forEach(c => {
-    if (!keyCodes.includes(c) && eng.getAccount(c)) keyCodes.push(c);
-  });
+function renderAccountsBalanceSheetHtml(data) {
+  const { fy, meta, bs } = data;
+  const profitLabel = bs.currentYearProfit < 0 ? 'Less: Current Year Loss' : 'Add: Current Year Profit';
+  const profitVal = bs.currentYearProfit < 0
+    ? formatAccountBsInr(Math.abs(bs.currentYearProfit), true)
+    : formatAccountBsInr(bs.currentYearProfit, false);
 
-  let sumDr = 0;
-  let sumCr = 0;
-  const obRowsHtml = keyCodes.map(code => {
-    const acc = eng.getAccount(code);
-    if (!acc) return '';
-    const drVal = Number(existingOb[code]?.debit || 0);
-    const crVal = Number(existingOb[code]?.credit || 0);
-    sumDr += drVal;
-    sumCr += crVal;
-    return `
-      <tr data-acct-ob-code="${escapeHtml(code)}">
-        <td><strong>${escapeHtml(code)}</strong></td>
-        <td>${escapeHtml(acc.name)} <span class="acct-badge info">${escapeHtml(acc.group)}</span></td>
-        <td><input type="number" min="0" id="acct-ob-dr-${escapeHtml(code)}" class="acct-input-sm" value="${drVal || ''}" placeholder="0" ${isEditFyLocked ? 'disabled' : ''} oninput="updateOpeningBalanceLiveTotals()" /></td>
-        <td><input type="number" min="0" id="acct-ob-cr-${escapeHtml(code)}" class="acct-input-sm" value="${crVal || ''}" placeholder="0" ${isEditFyLocked ? 'disabled' : ''} oninput="updateOpeningBalanceLiveTotals()" /></td>
-      </tr>
-    `;
+  return `
+    <div class="acct-bs-sheet">
+      <div class="acct-bs-header">
+        <div class="acct-bs-company">${escapeHtml(meta.companyName)}</div>
+        <div class="acct-bs-address">${escapeHtml(meta.address)}</div>
+        <div class="acct-bs-title">BALANCE SHEET</div>
+        <div class="acct-bs-asof">As of ${escapeHtml(fy.asOfLabel)}</div>
+      </div>
+
+      <div class="acct-bs-grid">
+        <!-- LEFT COLUMN: ASSETS -->
+        <div class="acct-bs-col">
+          <div class="acct-bs-col-head">ASSETS</div>
+
+          <div class="acct-bs-sec-bar">A. Fixed Assets</div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Vehicles (Cars, Cabs &amp; Tourist Vans)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.vehiclesGross)}</span>
+          </div>
+          <div class="acct-bs-row deduct">
+            <span class="acct-bs-row-label">Less: Accumulated Depreciation</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.vehiclesAccDep, true)}</span>
+          </div>
+          <div class="acct-bs-row indented-net">
+            <span class="acct-bs-row-label">Net Vehicles</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.netVehicles)}</span>
+          </div>
+
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Office Equipment (Computers, Printers, etc.)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.officeEquipGross)}</span>
+          </div>
+          <div class="acct-bs-row deduct">
+            <span class="acct-bs-row-label">Less: Depreciation</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.officeEquipAccDep, true)}</span>
+          </div>
+          <div class="acct-bs-row indented-net">
+            <span class="acct-bs-row-label">Net Office Equipment</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.netOfficeEquip)}</span>
+          </div>
+
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Furniture &amp; Fixtures</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.furnitureGross)}</span>
+          </div>
+          <div class="acct-bs-row deduct">
+            <span class="acct-bs-row-label">Less: Depreciation</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.furnitureAccDep, true)}</span>
+          </div>
+          <div class="acct-bs-row indented-net">
+            <span class="acct-bs-row-label">Net Furniture &amp; Fixtures</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.netFurniture)}</span>
+          </div>
+
+          <div class="acct-bs-row subtotal-bar">
+            <span class="acct-bs-row-label">Total Fixed Assets</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.totalFixedAssets)}</span>
+          </div>
+
+          <div class="acct-bs-sec-bar">B. Current Assets</div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Cash in Hand</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.cashInHand)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Bank Balances</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.bankBalances)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Customer Receivables (Booking Dues)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.customerReceivables)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Security Deposits (Office / Vehicle)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.securityDeposits)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Prepaid Expenses (Insurance, Permit, etc.)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.prepaidExpenses)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Other Current Assets</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.otherCurrentAssets)}</span>
+          </div>
+          <div class="acct-bs-row subtotal-plain">
+            <span class="acct-bs-row-label">Total Current Assets</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.totalCurrentAssets)}</span>
+          </div>
+
+          <div class="acct-bs-col-spacer"></div>
+          <div class="acct-bs-grand-bar">
+            <span>Total Assets</span>
+            <span>${formatAccountBsInr(bs.totalAssets)}</span>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: LIABILITIES -->
+        <div class="acct-bs-col">
+          <div class="acct-bs-col-head">LIABILITIES</div>
+
+          <div class="acct-bs-sec-bar">A. Capital &amp; Reserves</div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Proprietor's Capital</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.proprietorCapital)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">${profitLabel}</span>
+            <span class="acct-bs-row-val">${profitVal}</span>
+          </div>
+          <div class="acct-bs-row deduct">
+            <span class="acct-bs-row-label">Less: Drawings</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.drawings, true)}</span>
+          </div>
+          <div class="acct-bs-row indented-net">
+            <span class="acct-bs-row-label">Closing Capital</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.closingCapital)}</span>
+          </div>
+
+          <div class="acct-bs-sec-bar">B. Long Term Liabilities</div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Vehicle Loans (Car / Van Loans)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.vehicleLoans)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Other Term Loans</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.otherTermLoans)}</span>
+          </div>
+          <div class="acct-bs-row subtotal-plain">
+            <span class="acct-bs-row-label">Total Long Term Liabilities</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.totalLongTermLiabilities)}</span>
+          </div>
+
+          <div class="acct-bs-sec-bar">C. Current Liabilities</div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Sundry Creditors (Vendors / Service Providers)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.sundryCreditors)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Outstanding Expenses (Fuel, Maintenance, etc.)</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.outstandingExpenses)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Salaries Payable</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.salariesPayable)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">GST Payable</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.gstPayable)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">TDS Payable</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.tdsPayable)}</span>
+          </div>
+          <div class="acct-bs-row">
+            <span class="acct-bs-row-label">Other Current Liabilities</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.otherCurrentLiabilities)}</span>
+          </div>
+          <div class="acct-bs-row subtotal-plain">
+            <span class="acct-bs-row-label">Total Current Liabilities</span>
+            <span class="acct-bs-row-val">${formatAccountBsInr(bs.totalCurrentLiabilities)}</span>
+          </div>
+
+          <div class="acct-bs-col-spacer"></div>
+          <div class="acct-bs-grand-bar">
+            <span>Total Liabilities &amp; Capital</span>
+            <span>${formatAccountBsInr(bs.totalLiabilitiesAndCapital)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderAccountsSection() {
+  const activeTab = state.accountsActiveTab === 'BALANCE_SHEET' ? 'BALANCE_SHEET' : 'PNL';
+  const availableFys = getAvailableFinancialYears();
+  if (!state.accountsFy || !availableFys.includes(state.accountsFy)) {
+    state.accountsFy = getCurrentFinancialYearCode();
+  }
+  const fyCode = state.accountsFy;
+  const data = computeAccountsStatementsForFy(fyCode);
+
+  const fyOptionsHtml = availableFys.map(fy => {
+    const endYr = Number(fy.slice(0, 4)) + 1;
+    return `<option value="${escapeHtml(fy)}" ${fy === fyCode ? 'selected' : ''}>FY ${escapeHtml(fy)} (Ended 31 Mar ${endYr})</option>`;
   }).join('');
 
-  return `
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Financial Year &amp; Entity Accounting Preferences</h3>
-          <div class="acct-card-sub">Indian Financial Year runs strictly April 1 to March 31</div>
-        </div>
-      </div>
-      <form class="acct-form-grid" onsubmit="saveAccountingWorkspacePrefsAction(event)">
-        <div>
-          <label class="field-label">Active Financial Year</label>
-          <select id="acct-pref-fy" class="acct-input-full">
-            ${fyOptions.map(fy => `<option value="${escapeHtml(fy)}" ${fy === acct.activeFy ? 'selected' : ''}>FY ${escapeHtml(fy)}</option>`).join('')}
-          </select>
-        </div>
-        <div>
-          <label class="field-label">Business Entity Type</label>
-          <select id="acct-pref-entity" class="acct-input-full">
-            <option value="INDIVIDUAL_PROPRIETOR" ${acct.entityType === 'INDIVIDUAL_PROPRIETOR' ? 'selected' : ''}>Individual / Sole Proprietor</option>
-            <option value="PARTNERSHIP_FIRM" ${acct.entityType === 'PARTNERSHIP_FIRM' ? 'selected' : ''}>Partnership Firm</option>
-            <option value="LLP" ${acct.entityType === 'LLP' ? 'selected' : ''}>LLP</option>
-            <option value="PRIVATE_LIMITED" ${acct.entityType === 'PRIVATE_LIMITED' ? 'selected' : ''}>Private Limited Company</option>
-          </select>
-        </div>
-        <div>
-          <label class="field-label">Default Trip Expense Ledger</label>
-          <select id="acct-pref-trip-ch" class="acct-input-full">
-            <option value="Cash" ${acct.defaultTripExpenseChannel !== 'Bank' ? 'selected' : ''}>Cash in Hand (1001)</option>
-            <option value="Bank" ${acct.defaultTripExpenseChannel === 'Bank' ? 'selected' : ''}>Bank &amp; UPI Account (1002)</option>
-          </select>
-        </div>
-        <div style="display:flex; align-items:flex-end;">
-          <button type="submit" class="btn-save-green" style="width:100%;">Save FY Preferences</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Opening Balances for FY ${escapeHtml(editFy)} ${isEditFyLocked ? '(LOCKED)' : ''}</h3>
-          <div class="acct-card-sub">Opening Debit total must equal Opening Credit total before saving</div>
-        </div>
-        <select class="acct-input-sm" onchange="state.acctOpeningEditFy=this.value; renderApp();">
-          ${fyOptions.map(fy => `<option value="${escapeHtml(fy)}" ${fy === editFy ? 'selected' : ''}>Edit FY ${escapeHtml(fy)}</option>`).join('')}
-        </select>
-      </div>
-      <form onsubmit="saveOpeningBalancesAction(event)">
-        <div class="rp-table-wrap">
-          <table class="rp-table">
-            <thead>
-              <tr>
-                <th style="width:80px;">Code</th>
-                <th>Ledger Account</th>
-                <th style="width:160px;">Opening Debit (₹)</th>
-                <th style="width:160px;">Opening Credit (₹)</th>
-              </tr>
-            </thead>
-            <tbody>${obRowsHtml}</tbody>
-          </table>
-        </div>
-        <div class="acct-ob-footer">
-          <div id="acct-ob-live-totals">
-            Total Debit: <strong>${formatInr(sumDr)}</strong> &nbsp;|&nbsp; Total Credit: <strong>${formatInr(sumCr)}</strong> &nbsp;|&nbsp;
-            <span class="${sumDr === sumCr ? 'acct-txt-pass' : 'acct-txt-fail'}">${sumDr === sumCr ? 'Balanced (Dr = Cr)' : `Difference: ${formatInr(Math.abs(sumDr - sumCr))}`}</span>
-          </div>
-          <button type="submit" class="btn-save-green" ${isEditFyLocked ? 'disabled style="opacity:0.5;"' : ''}>Save Reconciled Opening Balances</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Year-End Closing &amp; FY Lock (${escapeHtml(editFy)})</h3>
-          <div class="acct-card-sub">Freezes FY ${escapeHtml(editFy)} journals and rolls Closing Balance Sheet + Retained Earnings forward into next FY</div>
-        </div>
-      </div>
-      ${isEditFyLocked
-        ? `<div class="acct-empty-pass">FY ${escapeHtml(editFy)} is LOCKED (${escapeHtml(acct.fyLocks[editFy]?.notes || 'Closed')}). Closing Net Profit carried forward: ${formatInr(acct.fyLocks[editFy]?.closingNetProfit || 0)}.</div>`
-        : `<div class="acct-lock-row">
-            <input type="text" id="acct-fy-lock-reason" class="acct-input-full" placeholder="Closing reason (e.g., FY books finalized & reconciled)" />
-            <button type="button" class="acct-btn-danger" onclick="lockFinancialYearAction()">Lock FY ${escapeHtml(editFy)} &amp; Roll Forward</button>
-          </div>`}
-    </div>
-  `;
-}
-
-function renderAcctLoansAssetsTab(eng, acct, dry) {
-  const vehOpts = (state.vehicles || []).map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.modelName || '')} (${escapeHtml(v.registrationNumber || v.id)})</option>`).join('');
-  const ruleSet = acct.taxRuleSets[acct.activeFy] || null;
-  const depPreview = eng.computeConfigurableDepreciation(acct.assets, acct.activeFy, ruleSet);
-
-  const loansRows = acct.loans.length === 0
-    ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:#64748B;">No vehicle loans configured yet. Add a loan above to separate EMI Principal &amp; Interest automatically.</td></tr>`
-    : acct.loans.map(l => `
-        <tr>
-          <td><strong>${escapeHtml(l.loanName)}</strong><div style="font-size:11px; color:#64748B;">${escapeHtml(l.lenderName)}</div></td>
-          <td>${escapeHtml(l.vehicleNumber || '—')}</td>
-          <td>${formatInr(l.openingPrincipal)}</td>
-          <td>${escapeHtml(String(l.annualInterestRatePct))}% p.a.</td>
-          <td>${formatInr(l.emiAmount)}</td>
-          <td>${escapeHtml(String(l.tenureMonths))} mos</td>
-        </tr>
-      `).join('');
-
-  const assetsRows = acct.assets.length === 0
-    ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:#64748B;">No fixed assets registered yet.</td></tr>`
-    : acct.assets.map(a => {
-        const depItem = (depPreview.items || []).find(it => it.assetId === a.id);
-        return `
-          <tr>
-            <td><strong>${escapeHtml(a.assetName)}</strong><div style="font-size:11px; color:#64748B;">${escapeHtml(a.registrationNumber || a.assetCategory)}</div></td>
-            <td>${escapeHtml(a.depreciationBlockCode)} (${escapeHtml(a.depreciationMethod)})</td>
-            <td>${escapeHtml(a.purchaseDate || '—')}</td>
-            <td>${formatInr(a.purchaseCost)}</td>
-            <td>${depPreview.configured && depItem?.configured ? formatInr(depItem.depreciation) : '<span style="color:#B45309;">Configure FY Tax/Dep Rules</span>'}</td>
-            <td>${depPreview.configured && depItem?.configured ? formatInr(depItem.closingWdv) : '—'}</td>
-          </tr>
-        `;
-      }).join('');
+  const statementHtml = activeTab === 'BALANCE_SHEET'
+    ? renderAccountsBalanceSheetHtml(data)
+    : renderAccountsPnlSheetHtml(data);
 
   return `
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Vehicle Loans Master (EMI Principal vs. Interest Split)</h3>
-          <div class="acct-card-sub">Principal repayments reduce Loan Liability (2001); Interest goes to Finance Cost (7001) on P&amp;L</div>
+    ${renderModuleHeader('Accounts', '', '')}
+    <div class="acct-shell">
+      <div class="acct-toolbar no-print">
+        <div class="acct-tabs-row" role="tablist" aria-label="Accounts Statements">
+          <button type="button" class="acct-tab-btn ${activeTab === 'PNL' ? 'active' : ''}" onclick="selectAccountsTab('PNL')">
+            Profit &amp; Loss Account
+          </button>
+          <button type="button" class="acct-tab-btn ${activeTab === 'BALANCE_SHEET' ? 'active' : ''}" onclick="selectAccountsTab('BALANCE_SHEET')">
+            Balance Sheet
+          </button>
         </div>
-      </div>
-      <form class="acct-form-grid" onsubmit="saveLoanMasterAction(event)">
-        <div><label class="field-label">Loan Name</label><input id="acct-loan-name" class="acct-input-full" placeholder="e.g., Dzire Term Loan" required /></div>
-        <div><label class="field-label">Lender / Bank</label><input id="acct-loan-lender" class="acct-input-full" placeholder="e.g., HDFC Bank" required /></div>
-        <div>
-          <label class="field-label">Linked Vehicle</label>
-          <select id="acct-loan-vehicle" class="acct-input-full"><option value="">-- Optional Vehicle --</option>${vehOpts}</select>
-        </div>
-        <div><label class="field-label">Vehicle No (if unlisted)</label><input id="acct-loan-vehno" class="acct-input-full" placeholder="AP39Y8820" /></div>
-        <div><label class="field-label">Sanctioned Principal (₹)</label><input id="acct-loan-principal" type="number" min="0" class="acct-input-full" required /></div>
-        <div><label class="field-label">Opening Principal (₹)</label><input id="acct-loan-opening" type="number" min="0" class="acct-input-full" required /></div>
-        <div><label class="field-label">Interest Rate (% p.a.)</label><input id="acct-loan-rate" type="number" step="0.01" min="0" class="acct-input-full" required /></div>
-        <div><label class="field-label">Monthly EMI (₹)</label><input id="acct-loan-emi" type="number" min="0" class="acct-input-full" required /></div>
-        <div><label class="field-label">Tenure (Months)</label><input id="acct-loan-tenure" type="number" min="1" value="36" class="acct-input-full" /></div>
-        <div><label class="field-label">Start Date</label><input id="acct-loan-start" type="date" class="acct-input-full" /></div>
-        <div style="display:flex; align-items:flex-end;"><button type="submit" class="btn-save-green" style="width:100%;">Save Vehicle Loan</button></div>
-      </form>
-      <div class="rp-table-wrap" style="margin-top:14px;">
-        <table class="rp-table">
-          <thead><tr><th>Loan / Lender</th><th>Vehicle</th><th>Opening Principal</th><th>Interest Rate</th><th>Monthly EMI</th><th>Tenure</th></tr></thead>
-          <tbody>${loansRows}</tbody>
-        </table>
-      </div>
-    </div>
 
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Fixed Assets Register (Configurable Depreciation)</h3>
-          <div class="acct-card-sub">Supports WDV &amp; SLM + FY half-year put-to-use rules driven strictly by saved FY/AY rules</div>
+        <div class="acct-actions-row">
+          <span class="acct-fy-label">Financial Year</span>
+          <select class="acct-fy-select" aria-label="Select Financial Year" onchange="selectAccountsFy(this.value)">
+            ${fyOptionsHtml}
+          </select>
+
+          <button type="button" class="acct-btn acct-btn-outline" onclick="openAccountsLedgerModal()" title="Configure Opening Capital, Assets, Depreciation &amp; Loan Balances">
+            &#9881; Ledger Balances
+          </button>
+          <button type="button" class="acct-btn acct-btn-print" onclick="printAccountsStatement()">
+            &#128424; Print
+          </button>
+          <button type="button" class="acct-btn acct-btn-pdf" onclick="downloadAccountsStatementPdf('${activeTab}', '${escapeHtml(fyCode)}')">
+            &#11015; Download PDF
+          </button>
+          <button type="button" class="acct-btn acct-btn-excel" onclick="downloadAccountsStatementExcel('${activeTab}', '${escapeHtml(fyCode)}')">
+            &#128202; Export Excel
+          </button>
         </div>
       </div>
-      <form class="acct-form-grid" onsubmit="saveFixedAssetAction(event)">
-        <div><label class="field-label">Asset Name</label><input id="acct-asset-name" class="acct-input-full" placeholder="e.g., Swift Dzire AP39Y8820" required /></div>
-        <div>
-          <label class="field-label">Linked Fleet Vehicle</label>
-          <select id="acct-asset-vehicle" class="acct-input-full"><option value="">-- Optional Vehicle --</option>${vehOpts}</select>
-        </div>
-        <div>
-          <label class="field-label">Asset Category</label>
-          <select id="acct-asset-cat" class="acct-input-full">
-            <option value="MOTOR_CAR_COMMERCIAL">Commercial Taxi / Motor Vehicle</option>
-            <option value="OFFICE_EQUIPMENT">Office Equipment</option>
-            <option value="COMPUTER_SOFTWARE">Computers &amp; Software</option>
-          </select>
-        </div>
-        <div><label class="field-label">Block Code</label><input id="acct-asset-block" class="acct-input-full" value="BLOCK_MOTOR_VEHICLES" required /></div>
-        <div>
-          <label class="field-label">Method</label>
-          <select id="acct-asset-method" class="acct-input-full"><option value="WDV">WDV</option><option value="SLM">SLM</option></select>
-        </div>
-        <div><label class="field-label">Purchase Date</label><input id="acct-asset-pdate" type="date" class="acct-input-full" required /></div>
-        <div><label class="field-label">Put-to-Use Date</label><input id="acct-asset-udate" type="date" class="acct-input-full" /></div>
-        <div><label class="field-label">Purchase Cost (₹)</label><input id="acct-asset-cost" type="number" min="0" class="acct-input-full" required /></div>
-        <div><label class="field-label">Opening WDV (optional ₹)</label><input id="acct-asset-owdv" type="number" min="0" class="acct-input-full" /></div>
-        <div><label class="field-label">Custom Rate % (optional)</label><input id="acct-asset-rate" type="number" step="0.01" min="0" class="acct-input-full" /></div>
-        <div style="display:flex; align-items:flex-end;"><button type="submit" class="btn-save-green" style="width:100%;">Save Fixed Asset</button></div>
-      </form>
-      <div class="rp-table-wrap" style="margin-top:14px;">
-        <table class="rp-table">
-          <thead><tr><th>Asset</th><th>Block &amp; Method</th><th>Purchase Date</th><th>Cost</th><th>FY ${escapeHtml(acct.activeFy)} Depreciation</th><th>Closing WDV</th></tr></thead>
-          <tbody>${assetsRows}</tbody>
-        </table>
+
+      <div class="acct-sheet-stage">
+        ${statementHtml}
       </div>
     </div>
   `;
 }
 
-function renderAcctTaxRulesTab(eng, acct, dry, fyOptions) {
-  const fy = acct.activeFy;
-  const bounds = eng.getFyDateBounds(fy) || { fy, ay: '' };
-  const existingRule = acct.taxRuleSets[fy] || null;
-  const jsonText = existingRule ? JSON.stringify(existingRule, null, 2) : '';
+function selectAccountsTab(tab) {
+  state.accountsActiveTab = tab === 'BALANCE_SHEET' ? 'BALANCE_SHEET' : 'PNL';
+  renderApp();
+}
 
-  const taxPreview = eng.computeConfigurableTaxEstimate({
-    fy,
-    taxableBusinessProfit: Math.max(0, dry.plPreview.netProfit),
-    ruleSet: existingRule
-  });
-  const itrPreview = eng.evaluateConfigurableItrEligibility({
-    entityType: acct.entityType,
-    grossTurnover: dry.plPreview.totalIncome,
-    netProfit: dry.plPreview.netProfit,
-    vehicleCount: (state.vehicles || []).length,
-    auditRequired: false,
-    ruleSet: existingRule
-  });
+function selectAccountsFy(fy) {
+  state.accountsFy = parseFinancialYearBounds(fy).code;
+  renderApp();
+}
 
-  return `
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Configurable FY / AY Tax, Depreciation &amp; ITR Rules (${escapeHtml(fy)})</h3>
-          <div class="acct-card-sub">Zero hardcoded tax slabs, cess, depreciation rates, or ITR eligibility rules. All calculations read strictly from saved FY/AY rulesets.</div>
-        </div>
-        <button type="button" class="acct-btn-primary-sm" onclick="loadTaxRuleSchemaTemplateIntoEditor()">Load Editable Ruleset Template</button>
+function printAccountsStatement() {
+  window.print();
+}
+
+function openAccountsLedgerModal() {
+  const fyCode = state.accountsFy || getCurrentFinancialYearCode();
+  const cfg = getAccountsLedgerConfig(fyCode);
+  const fyInfo = parseFinancialYearBounds(fyCode);
+
+  const numField = (id, label, val, hint = '') => `
+    <div class="field-group">
+      <label class="field-label" for="${id}">${label}</label>
+      <div class="input-box">
+        <input type="number" id="${id}" min="0" step="1" value="${Math.max(0, Number(val) || 0)}" />
       </div>
-
-      <form onsubmit="saveTaxRuleSetAction(event)">
-        <div class="acct-form-grid" style="margin-bottom:12px;">
-          <div>
-            <label class="field-label">Financial Year (FY)</label>
-            <select id="acct-rule-fy" class="acct-input-full" onchange="changeAccountingActiveFy(this.value)">
-              ${fyOptions.map(f => `<option value="${escapeHtml(f)}" ${f === fy ? 'selected' : ''}>FY ${escapeHtml(f)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">Assessment Year (AY)</label>
-            <input id="acct-rule-ay" class="acct-input-full" value="${escapeHtml(existingRule?.ay || bounds.ay)}" required />
-          </div>
-          <div>
-            <label class="field-label">Entity Type</label>
-            <select id="acct-rule-entity" class="acct-input-full">
-              <option value="INDIVIDUAL_PROPRIETOR" ${(existingRule?.entityType || acct.entityType) === 'INDIVIDUAL_PROPRIETOR' ? 'selected' : ''}>Individual / Sole Proprietor</option>
-              <option value="PARTNERSHIP_FIRM" ${(existingRule?.entityType || acct.entityType) === 'PARTNERSHIP_FIRM' ? 'selected' : ''}>Partnership Firm</option>
-              <option value="LLP" ${(existingRule?.entityType || acct.entityType) === 'LLP' ? 'selected' : ''}>LLP</option>
-              <option value="PRIVATE_LIMITED" ${(existingRule?.entityType || acct.entityType) === 'PRIVATE_LIMITED' ? 'selected' : ''}>Private Limited Company</option>
-            </select>
-          </div>
-        </div>
-        <label class="field-label">FY/AY Rule Configuration JSON (Slabs, Cess, Depreciation Blocks, Presumptive &amp; ITR Rules)</label>
-        <textarea id="acct-rule-json" class="acct-json-editor" rows="14" placeholder="Click 'Load Editable Ruleset Template' above or paste your FY/AY JSON configuration...">${escapeHtml(jsonText)}</textarea>
-        <div style="display:flex; justify-content:flex-end; margin-top:10px;">
-          <button type="submit" class="btn-save-green">Validate &amp; Save FY ${escapeHtml(fy)} Ruleset</button>
-        </div>
-      </form>
+      ${hint ? `<div style="font-size:11px; color:#64748B; margin-top:3px;">${hint}</div>` : ''}
     </div>
+  `;
 
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Live Ruleset Evaluation Preview (${escapeHtml(fy)})</h3>
-          <div class="acct-card-sub">Evaluated using Dry-Run Operating Profit (${formatInr(dry.plPreview.netProfit)}) and Turnover (${formatInr(dry.plPreview.totalIncome)})</div>
-        </div>
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div class="modal-badge-pill">FY ${escapeHtml(fyInfo.code)} LEDGER &amp; OPENING BALANCES</div>
+        <div class="modal-title">Accounts Opening Balances &amp; Fixed Assets Setup</div>
       </div>
-      ${!taxPreview.configured
-        ? `<div class="acct-alert warn" style="margin-bottom:0;">No active Tax/ITR Ruleset is saved for FY ${escapeHtml(fy)}. Engine correctly withholds tax calculations until you configure and save a ruleset above.</div>`
-        : `<div class="acct-snapshot-grid">
-            ${Object.entries(taxPreview.regimeResults || {}).map(([k, r]) => `
-              <div class="acct-snap-box">
-                <div class="acct-snap-title">${escapeHtml(r.regimeName || k)}</div>
-                <div class="acct-snap-row"><span>Taxable Income</span><strong>${formatInr(r.taxableIncome)}</strong></div>
-                <div class="acct-snap-row"><span>Slab Tax &minus; Rebate</span><strong>${formatInr(Math.max(0, r.slabTax - r.rebateAmount))}</strong></div>
-                <div class="acct-snap-row"><span>Cess (${escapeHtml(String(r.cessPct))}%)</span><strong>${formatInr(r.cessAmount)}</strong></div>
-                <div class="acct-snap-row total"><span>Estimated Tax</span><strong>${formatInr(r.totalTax)}</strong></div>
-              </div>
-            `).join('')}
-            <div class="acct-snap-box">
-              <div class="acct-snap-title">Configured ITR Eligibility</div>
-              <div class="acct-snap-row"><span>Recommended Form</span><strong>${escapeHtml(itrPreview.recommendedForm?.label || 'None matched')}</strong></div>
-              <div class="acct-snap-row"><span>Eligible Forms</span><strong>${escapeHtml((itrPreview.eligibleForms || []).map(f => f.formCode).join(', ') || '—')}</strong></div>
-              <div class="acct-snap-row"><span>Vehicles Count</span><strong>${(state.vehicles || []).length}</strong></div>
+      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <form onsubmit="saveAccountsLedgerModal(event)">
+      <div class="modal-body-scroll">
+        <div style="font-size:12.5px; color:#475569; margin-bottom:10px;">
+          Trips, Invoices, Trip Expenses, Payments, Vehicle Maintenance, and GST are automatically fetched from CRM records for <b>${escapeHtml(fyInfo.label)}</b>. Configure Fixed Assets, Depreciation, Capital, Drawings, Loans, and Opening Balances below:
+        </div>
+
+        <div class="acct-modal-sec-title">1. Fixed Assets &amp; Annual Depreciation</div>
+        <div class="acct-modal-grid">
+          ${numField('acct-cfg-veh-gross', 'Vehicles Gross Value (₹)', cfg.vehiclesGross)}
+          ${numField('acct-cfg-veh-dep-open', 'Vehicles Accumulated Dep. Opening (₹)', cfg.vehiclesAccDepOpening)}
+          ${numField('acct-cfg-veh-dep-fy', 'Vehicles Depreciation This FY (₹)', cfg.vehiclesDepreciationFy, 'Included in P&L Depreciation')}
+          ${numField('acct-cfg-off-gross', 'Office Equipment Gross Value (₹)', cfg.officeEquipGross)}
+          ${numField('acct-cfg-off-dep-open', 'Office Equipment Dep. Opening (₹)', cfg.officeEquipAccDepOpening)}
+          ${numField('acct-cfg-off-dep-fy', 'Office Equipment Dep. This FY (₹)', cfg.officeEquipDepreciationFy)}
+          ${numField('acct-cfg-fur-gross', 'Furniture & Fixtures Gross Value (₹)', cfg.furnitureGross)}
+          ${numField('acct-cfg-fur-dep-open', 'Furniture Dep. Opening (₹)', cfg.furnitureAccDepOpening)}
+          ${numField('acct-cfg-fur-dep-fy', 'Furniture Dep. This FY (₹)', cfg.furnitureDepreciationFy)}
+        </div>
+
+        <div class="acct-modal-sec-title">2. Capital, Reserves &amp; Opening Liquid Balances</div>
+        <div class="acct-modal-grid">
+          <div class="field-group">
+            <label class="field-label" for="acct-cfg-cap-mode">Capital Balance Mode</label>
+            <div class="input-box">
+              <select id="acct-cfg-cap-mode" style="width:100%; border:none; background:transparent; font-size:13.5px; font-weight:700; color:#0F172A; outline:none;">
+                <option value="AUTO" ${cfg.capitalMode !== 'FIXED' ? 'selected' : ''}>Auto-Compute Proprietor Capital (Opening Assets - Liabilities)</option>
+                <option value="FIXED" ${cfg.capitalMode === 'FIXED' ? 'selected' : ''}>Fixed Proprietor Capital (Auto-Reconcile Opening Bank)</option>
+              </select>
             </div>
-          </div>`}
-    </div>
-  `;
-}
+          </div>
+          ${numField('acct-cfg-prop-cap', "Fixed Proprietor's Capital (₹)", cfg.proprietorCapitalFixed, 'Used when Capital Mode is Fixed')}
+          ${numField('acct-cfg-cap-intro', 'Additional Capital Introduced in FY (₹)', cfg.capitalIntroduced)}
+          ${numField('acct-cfg-drawings', 'Proprietor Drawings in FY (₹)', cfg.drawings)}
+          ${numField('acct-cfg-open-cash', 'Opening Cash in Hand (₹)', cfg.openingCash)}
+          ${numField('acct-cfg-open-bank', 'Opening Bank Balance (₹)', cfg.openingBank)}
+          ${numField('acct-cfg-open-recv', 'Opening Customer Receivables (₹)', cfg.openingReceivables)}
+          ${numField('acct-cfg-sec-dep', 'Security Deposits — Office / Vehicle (₹)', cfg.securityDeposits)}
+          ${numField('acct-cfg-prepaid', 'Prepaid Expenses — Insurance, Permit (₹)', cfg.prepaidExpenses)}
+          ${numField('acct-cfg-oth-ca', 'Other Current Assets (₹)', cfg.otherCurrentAssets)}
+        </div>
 
-function renderAcctAdjustmentsAuditTab(eng, acct) {
-  const accOptions = eng.CHART_OF_ACCOUNTS.map(a => `<option value="${escapeHtml(a.code)}">${escapeHtml(a.code)} — ${escapeHtml(a.name)}</option>`).join('');
-  const allVouchers = [...(acct.adjustments || []), ...(acct.postedJournals || [])].slice(0, 100);
-  const voucherRows = allVouchers.length === 0
-    ? `<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748B;">No posted journals or adjustment vouchers yet.</td></tr>`
-    : allVouchers.map(v => `
-        <tr>
-          <td><strong>${escapeHtml(v.voucherNo || v.id)}</strong></td>
-          <td style="white-space:nowrap;">${escapeHtml(v.dateIso)} (FY ${escapeHtml(v.fy)})</td>
-          <td><span class="acct-badge ${v.sourceModule === 'ADJUSTMENT_VOUCHER' ? 'warn' : 'info'}">${escapeHtml(v.sourceModule)}</span></td>
-          <td>${escapeHtml(v.narration)}${v.reason ? `<div style="font-size:11px; color:#64748B;">Reason: ${escapeHtml(v.reason)}</div>` : ''}</td>
-          <td class="rp-amount-cell">${formatInr(v.totalDebit)}</td>
-        </tr>
-      `).join('');
+        <div class="acct-modal-sec-title">3. Vehicle Loans, EMI Interest Split &amp; Liabilities</div>
+        <div class="acct-modal-grid">
+          ${numField('acct-cfg-veh-loans', 'Opening Vehicle Loans (₹)', cfg.openingVehicleLoans, 'Reduced automatically by EMI principal paid')}
+          ${numField('acct-cfg-oth-loans', 'Other Term Loans (₹)', cfg.otherTermLoans)}
+          ${numField('acct-cfg-emi-pct', 'EMI Interest Share (%)', cfg.emiInterestPercent, 'Default % of EMI payments treated as P&L Interest')}
+          ${numField('acct-cfg-emi-override', 'Exact Vehicle EMI Interest Override (₹)', cfg.emiInterestOverride, 'Leave 0 to use % share above')}
+          ${numField('acct-cfg-open-cred', 'Opening Sundry Creditors (₹)', cfg.openingSundryCreditors)}
+          ${numField('acct-cfg-open-outst', 'Opening Outstanding Expenses (₹)', cfg.openingOutstandingExpenses)}
+          ${numField('acct-cfg-open-sal', 'Opening Salaries Payable (₹)', cfg.openingSalariesPayable)}
+          ${numField('acct-cfg-open-gst', 'Opening GST Payable (₹)', cfg.openingGstPayable)}
+          ${numField('acct-cfg-gst-paid', 'GST Paid / Settled in FY (₹)', cfg.gstPaid)}
+          ${numField('acct-cfg-tds', 'TDS Payable (₹)', cfg.tdsPayable)}
+          ${numField('acct-cfg-oth-cl', 'Other Current Liabilities (₹)', cfg.otherCurrentLiabilities)}
+        </div>
 
-  const auditRows = (acct.auditLogs || []).length === 0
-    ? `<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748B;">No audit log events recorded yet.</td></tr>`
-    : acct.auditLogs.slice(0, 100).map(log => `
-        <tr>
-          <td style="white-space:nowrap; font-size:12px;">${escapeHtml((log.timestamp || '').replace('T', ' ').slice(0, 19))}</td>
-          <td><span class="acct-badge info">${escapeHtml(log.action)}</span></td>
-          <td>${escapeHtml(log.fy || '—')} &bull; ${escapeHtml(log.actorEmail || '')}</td>
-          <td>${escapeHtml(log.reason || '—')}</td>
-          <td style="font-size:12px;">${escapeHtml(log.beforeSummary || '')} &rarr; <strong>${escapeHtml(log.afterSummary || '')}</strong></td>
-        </tr>
-      `).join('');
-
-  return `
-    <div class="acct-sheet-card">
-      <div class="acct-card-head">
-        <div>
-          <h3 class="rp-section-heading">Post Auditable Accounting Adjustment Voucher</h3>
-          <div class="acct-card-sub">Source CRM transactions are never altered; corrections, Owner Capital &amp; Drawings are posted as balanced double-entry adjustments</div>
+        <div class="acct-modal-sec-title">4. Direct P&amp;L Manual Adjustments (Optional)</div>
+        <div class="acct-modal-grid">
+          ${numField('acct-cfg-rental-inc', 'Vehicle Rental Income Addition (₹)', cfg.vehicleRentalIncome)}
+          ${numField('acct-cfg-other-inc', 'Other Income Addition (₹)', cfg.otherIncome)}
+          ${numField('acct-cfg-office-add', 'Office Expenses Addition (₹)', cfg.officeExpensesAdd)}
+          ${numField('acct-cfg-adv-add', 'Advertisement Expense Addition (₹)', cfg.advertisementAdd)}
+          ${numField('acct-cfg-other-exp-add', 'Other Expenses Addition (₹)', cfg.otherExpensesAdd)}
         </div>
       </div>
-      <form class="acct-form-grid" onsubmit="postAdjustmentVoucherAction(event)">
-        <div><label class="field-label">Voucher Date</label><input id="acct-adj-date" type="date" class="acct-input-full" required /></div>
-        <div><label class="field-label">Debit Account</label><select id="acct-adj-dr" class="acct-input-full" required><option value="">-- Select Debit --</option>${accOptions}</select></div>
-        <div><label class="field-label">Credit Account</label><select id="acct-adj-cr" class="acct-input-full" required><option value="">-- Select Credit --</option>${accOptions}</select></div>
-        <div><label class="field-label">Amount (₹)</label><input id="acct-adj-amt" type="number" min="1" class="acct-input-full" required /></div>
-        <div><label class="field-label">Narration</label><input id="acct-adj-narr" class="acct-input-full" placeholder="e.g., Owner capital infusion / correction" required /></div>
-        <div><label class="field-label">Audit Reason</label><input id="acct-adj-reason" class="acct-input-full" placeholder="Reason for adjustment" required /></div>
-        <div><label class="field-label">Linked Source Key (optional)</label><input id="acct-adj-link" class="acct-input-full" placeholder="e.g., BOOKING:bk_..." /></div>
-        <div style="display:flex; align-items:flex-end;"><button type="submit" class="btn-save-green" style="width:100%;">Post Adjustment Voucher</button></div>
-      </form>
-    </div>
-
-    <div class="acct-sheet-card">
-      <div class="acct-card-head"><h3 class="rp-section-heading">Posted Journals &amp; Adjustments Ledger (${acct.postedJournals.length + acct.adjustments.length})</h3></div>
-      <div class="rp-table-wrap">
-        <table class="rp-table">
-          <thead><tr><th>Voucher No</th><th>Date / FY</th><th>Source</th><th>Narration</th><th class="rp-col-amount">Dr = Cr</th></tr></thead>
-          <tbody>${voucherRows}</tbody>
-        </table>
+      <div class="modal-footer-bar">
+        <button type="submit" class="btn-save-green">&#10004; Save Ledger Balances</button>
+        <button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>
       </div>
-    </div>
+    </form>
+  `);
+}
 
-    <div class="acct-sheet-card">
-      <div class="acct-card-head"><h3 class="rp-section-heading">Immutable Accounting Audit Log (${acct.auditLogs.length})</h3></div>
-      <div class="rp-table-wrap">
-        <table class="rp-table">
-          <thead><tr><th>Timestamp</th><th>Action</th><th>FY / Actor</th><th>Reason</th><th>Change Trail</th></tr></thead>
-          <tbody>${auditRows}</tbody>
-        </table>
-      </div>
-    </div>
-  `;
+function saveAccountsLedgerModal(e) {
+  e.preventDefault();
+  const fyCode = state.accountsFy || getCurrentFinancialYearCode();
+  const val = id => Math.max(0, Number(document.getElementById(id)?.value) || 0);
+  const cfg = {
+    capitalMode: document.getElementById('acct-cfg-cap-mode')?.value === 'FIXED' ? 'FIXED' : 'AUTO',
+    proprietorCapitalFixed: val('acct-cfg-prop-cap'),
+    capitalIntroduced: val('acct-cfg-cap-intro'),
+    drawings: val('acct-cfg-drawings'),
+    vehiclesGross: val('acct-cfg-veh-gross'),
+    vehiclesAccDepOpening: val('acct-cfg-veh-dep-open'),
+    vehiclesDepreciationFy: val('acct-cfg-veh-dep-fy'),
+    officeEquipGross: val('acct-cfg-off-gross'),
+    officeEquipAccDepOpening: val('acct-cfg-off-dep-open'),
+    officeEquipDepreciationFy: val('acct-cfg-off-dep-fy'),
+    furnitureGross: val('acct-cfg-fur-gross'),
+    furnitureAccDepOpening: val('acct-cfg-fur-dep-open'),
+    furnitureDepreciationFy: val('acct-cfg-fur-dep-fy'),
+    openingCash: val('acct-cfg-open-cash'),
+    openingBank: val('acct-cfg-open-bank'),
+    openingReceivables: val('acct-cfg-open-recv'),
+    securityDeposits: val('acct-cfg-sec-dep'),
+    prepaidExpenses: val('acct-cfg-prepaid'),
+    otherCurrentAssets: val('acct-cfg-oth-ca'),
+    openingVehicleLoans: val('acct-cfg-veh-loans'),
+    otherTermLoans: val('acct-cfg-oth-loans'),
+    emiInterestPercent: Math.min(100, val('acct-cfg-emi-pct')),
+    emiInterestOverride: val('acct-cfg-emi-override'),
+    openingSundryCreditors: val('acct-cfg-open-cred'),
+    openingOutstandingExpenses: val('acct-cfg-open-outst'),
+    openingSalariesPayable: val('acct-cfg-open-sal'),
+    openingGstPayable: val('acct-cfg-open-gst'),
+    gstPaid: val('acct-cfg-gst-paid'),
+    tdsPayable: val('acct-cfg-tds'),
+    otherCurrentLiabilities: val('acct-cfg-oth-cl'),
+    vehicleRentalIncome: val('acct-cfg-rental-inc'),
+    otherIncome: val('acct-cfg-other-inc'),
+    officeExpensesAdd: val('acct-cfg-office-add'),
+    advertisementAdd: val('acct-cfg-adv-add'),
+    otherExpensesAdd: val('acct-cfg-other-exp-add')
+  };
+  saveAccountsLedgerConfig(fyCode, cfg);
+  closeModal();
+  showStatusBanner(`Saved Accounts ledger balances for FY ${fyCode}.`);
+  renderApp();
+}
+
+function renderAccountsPnlCanvasForPdf(data) {
+  const { fy, meta, pnl } = data;
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer crisp black border box matching P&L template
+  const frameX = 48;
+  const frameY = 48;
+  const frameW = W - 96;
+  const frameH = H - 96;
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(frameX, frameY, frameW, frameH);
+
+  const innerPadX = 32;
+  const tblX = frameX + innerPadX;
+  const tblW = frameW - innerPadX * 2;
+  const col1W = Math.round(tblW * 0.66);
+  const col2W = Math.round(tblW * 0.17);
+  const col3W = tblW - col1W - col2W;
+  const col2Right = tblX + col1W + col2W - 14;
+  const col3Right = tblX + tblW - 14;
+
+  let y = frameY + 62;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#000000';
+  ctx.font = 'bold 40px Georgia, serif';
+  ctx.fillText(String(meta.companyName || 'TRAVEL AGENCY').toUpperCase().slice(0, 42), W / 2, y);
+  y += 32;
+
+  ctx.font = '19px sans-serif';
+  ctx.fillStyle = '#111827';
+  ctx.fillText(`[${String(meta.address || '').slice(0, 88)}]`, W / 2, y);
+  y += 28;
+  ctx.fillText(`[Phone: ${meta.phone}] [Email: ${meta.email}]`, W / 2, y);
+  y += 46;
+
+  ctx.fillStyle = '#000000';
+  ctx.font = 'bold 36px Georgia, serif';
+  ctx.fillText('Profit & Loss Statement', W / 2, y);
+  y += 34;
+
+  const periodStr = `For the Period Ended ${fy.asOfLabel}`;
+  ctx.font = 'bold 21px sans-serif';
+  const periodW = ctx.measureText(periodStr).width;
+  const ruleW = 190;
+  const totalPeriodW = periodW + 14 + ruleW;
+  const periodStartX = (W - totalPeriodW) / 2;
+  ctx.textAlign = 'left';
+  ctx.fillText(periodStr, periodStartX, y);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(periodStartX + periodW + 12, y + 3);
+  ctx.lineTo(periodStartX + totalPeriodW, y + 3);
+  ctx.stroke();
+
+  y += 36;
+  const rowH = 42;
+
+  const drawGridRow = (label, c2Text, c3Text, opts = {}) => {
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(tblX, y, col1W, rowH);
+    ctx.strokeRect(tblX + col1W, y, col2W, rowH);
+    ctx.strokeRect(tblX + col1W + col2W, y, col3W, rowH);
+
+    const textY = y + 28;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = opts.navy ? '#00008B' : '#0F172A';
+    ctx.font = opts.bold ? 'bold 22px sans-serif' : '20px sans-serif';
+    ctx.fillText(label, tblX + 14, textY);
+
+    if (c2Text) {
+      ctx.textAlign = opts.centerCols ? 'center' : 'right';
+      const x2 = opts.centerCols ? (tblX + col1W + col2W / 2) : col2Right;
+      ctx.fillStyle = opts.navy ? '#00008B' : '#0F172A';
+      ctx.font = opts.bold ? 'bold 22px sans-serif' : '20px sans-serif';
+      ctx.fillText(c2Text, x2, textY);
+    }
+    if (c3Text) {
+      ctx.textAlign = opts.centerCols ? 'center' : 'right';
+      const x3 = opts.centerCols ? (tblX + col1W + col2W + col3W / 2) : col3Right;
+      ctx.fillStyle = opts.loss ? '#B91C1C' : (opts.navy ? '#00008B' : '#0F172A');
+      ctx.font = opts.bold ? 'bold 22px sans-serif' : '20px sans-serif';
+      ctx.fillText(c3Text, x3, textY);
+    }
+    y += rowH;
+  };
+
+  // Income Table
+  drawGridRow('Income', '₹', '₹', { bold: true, navy: true, centerCols: true });
+  drawGridRow('Total Income from Trips', formatAccountPlainInr(pnl.totalIncomeFromTrips), '');
+  drawGridRow('Vehicle Rental Income', formatAccountPlainInr(pnl.vehicleRentalIncome), '');
+  drawGridRow('Other Income', formatAccountPlainInr(pnl.otherIncome), '');
+  drawGridRow('Total Income', '', formatAccountPlainInr(pnl.totalIncome), { bold: true, navy: true });
+
+  y += 28;
+
+  // Expenses Table
+  drawGridRow('Expenses', '', '', { bold: true, navy: true });
+  [
+    ['Fuel Expenses', pnl.fuelExpenses],
+    ['Driver Salary / Bata', pnl.driverSalaryBata],
+    ['Vehicle Maintenance', pnl.vehicleMaintenance],
+    ['Toll & Parking', pnl.tollParking],
+    ['Vehicle Insurance', pnl.vehicleInsurance],
+    ['Vehicle Permit & Road Tax', pnl.vehiclePermitRoadTax],
+    ['Vehicle EMI Interest', pnl.vehicleEmiInterest],
+    ['Office Expenses', pnl.officeExpenses],
+    ['Advertisement', pnl.advertisement],
+    ['Depreciation', pnl.depreciation],
+    ['Other Expenses', pnl.otherExpenses]
+  ].forEach(([lbl, v]) => drawGridRow(lbl, formatAccountPlainInr(v), ''));
+  drawGridRow('Total Expenses', '', formatAccountPlainInr(pnl.totalExpenses), { bold: true, navy: true });
+
+  y += 28;
+
+  // Profit / Loss Row
+  drawGridRow('Profit / Loss', '', formatAccountPlainInr(pnl.netProfit), {
+    bold: true,
+    navy: true,
+    loss: pnl.netProfit < 0
+  });
+
+  return canvas;
+}
+
+function renderAccountsBalanceSheetCanvasForPdf(data) {
+  const { fy, meta, bs } = data;
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  let y = 84;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0B2545';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText(String(meta.companyName || 'TRAVEL AGENCY').toUpperCase().slice(0, 44), W / 2, y);
+  y += 32;
+
+  ctx.font = '19px sans-serif';
+  ctx.fillText(String(meta.address || '').slice(0, 88), W / 2, y);
+  y += 42;
+
+  ctx.font = 'bold 32px sans-serif';
+  ctx.fillText('BALANCE SHEET', W / 2, y);
+  y += 32;
+
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(`As of ${fy.asOfLabel}`, W / 2, y);
+  y += 50;
+
+  const padX = 56;
+  const gap = 36;
+  const colW = (W - padX * 2 - gap) / 2;
+  const leftX = padX;
+  const rightX = padX + colW + gap;
+
+  const drawColHeader = (x, title) => {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0E4380';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(title, x + 4, y);
+    ctx.strokeStyle = '#0E4380';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 10);
+    ctx.lineTo(x + colW, y + 10);
+    ctx.stroke();
+  };
+
+  drawColHeader(leftX, 'ASSETS');
+  drawColHeader(rightX, 'LIABILITIES');
+
+  const secStartY = y + 26;
+  const rowStep = 34;
+
+  const drawSectionBar = (x, curY, title) => {
+    ctx.fillStyle = '#DCEBFB';
+    ctx.fillRect(x, curY, colW, 32);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0E4380';
+    ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(title, x + 10, curY + 23);
+    return curY + 46;
+  };
+
+  const drawItemRow = (x, curY, label, valText, opts = {}) => {
+    if (opts.bar) {
+      ctx.fillStyle = '#DCEBFB';
+      ctx.fillRect(x, curY - 22, colW, 32);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = opts.navy ? '#0E4380' : (opts.bold ? '#000000' : '#0F172A');
+    ctx.font = opts.bold || opts.navy ? 'bold 18px sans-serif' : '17.5px sans-serif';
+    const indent = opts.indent || 22;
+    ctx.fillText(label, x + indent, curY);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = opts.bold || opts.navy ? '#000000' : '#0F172A';
+    ctx.fillText(valText, x + colW - 8, curY);
+
+    if (opts.bottomRule) {
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x + colW - 150, curY + 6);
+      ctx.lineTo(x + colW - 6, curY + 6);
+      ctx.stroke();
+    }
+    if (opts.topRule) {
+      ctx.strokeStyle = opts.navy ? '#0E4380' : '#334155';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x + colW - 150, curY - 21);
+      ctx.lineTo(x + colW - 6, curY - 21);
+      ctx.stroke();
+    }
+    return curY + (opts.extraAfter || rowStep);
+  };
+
+  // Left Column: Assets
+  let ly = secStartY;
+  ly = drawSectionBar(leftX, ly, 'A. Fixed Assets');
+  ly = drawItemRow(leftX, ly, 'Vehicles (Cars, Cabs & Tourist Vans)', formatAccountBsInr(bs.vehiclesGross));
+  ly = drawItemRow(leftX, ly, 'Less: Accumulated Depreciation', formatAccountBsInr(bs.vehiclesAccDep, true), { bottomRule: true });
+  ly = drawItemRow(leftX, ly, 'Net Vehicles', formatAccountBsInr(bs.netVehicles), { bold: true, indent: 42, extraAfter: 40 });
+
+  ly = drawItemRow(leftX, ly, 'Office Equipment (Computers, Printers, etc.)', formatAccountBsInr(bs.officeEquipGross));
+  ly = drawItemRow(leftX, ly, 'Less: Depreciation', formatAccountBsInr(bs.officeEquipAccDep, true), { bottomRule: true });
+  ly = drawItemRow(leftX, ly, 'Net Office Equipment', formatAccountBsInr(bs.netOfficeEquip), { bold: true, indent: 42, extraAfter: 40 });
+
+  ly = drawItemRow(leftX, ly, 'Furniture & Fixtures', formatAccountBsInr(bs.furnitureGross));
+  ly = drawItemRow(leftX, ly, 'Less: Depreciation', formatAccountBsInr(bs.furnitureAccDep, true), { bottomRule: true });
+  ly = drawItemRow(leftX, ly, 'Net Furniture & Fixtures', formatAccountBsInr(bs.netFurniture), { bold: true, indent: 42, extraAfter: 44 });
+
+  ly = drawItemRow(leftX, ly, 'Total Fixed Assets', formatAccountBsInr(bs.totalFixedAssets), { bar: true, bold: true, navy: true, topRule: true, indent: 14, extraAfter: 36 });
+
+  ly = drawSectionBar(leftX, ly, 'B. Current Assets');
+  ly = drawItemRow(leftX, ly, 'Cash in Hand', formatAccountBsInr(bs.cashInHand));
+  ly = drawItemRow(leftX, ly, 'Bank Balances', formatAccountBsInr(bs.bankBalances));
+  ly = drawItemRow(leftX, ly, 'Customer Receivables (Booking Dues)', formatAccountBsInr(bs.customerReceivables));
+  ly = drawItemRow(leftX, ly, 'Security Deposits (Office / Vehicle)', formatAccountBsInr(bs.securityDeposits));
+  ly = drawItemRow(leftX, ly, 'Prepaid Expenses (Insurance, Permit, etc.)', formatAccountBsInr(bs.prepaidExpenses));
+  ly = drawItemRow(leftX, ly, 'Other Current Assets', formatAccountBsInr(bs.otherCurrentAssets), { extraAfter: 40 });
+  ly = drawItemRow(leftX, ly, 'Total Current Assets', formatAccountBsInr(bs.totalCurrentAssets), { bold: true, navy: true, topRule: true, indent: 32, extraAfter: 38 });
+
+  // Right Column: Liabilities
+  let ry = secStartY;
+  const profitLabel = bs.currentYearProfit < 0 ? 'Less: Current Year Loss' : 'Add: Current Year Profit';
+  const profitText = bs.currentYearProfit < 0
+    ? formatAccountBsInr(Math.abs(bs.currentYearProfit), true)
+    : formatAccountBsInr(bs.currentYearProfit, false);
+
+  ry = drawSectionBar(rightX, ry, 'A. Capital & Reserves');
+  ry = drawItemRow(rightX, ry, "Proprietor's Capital", formatAccountBsInr(bs.proprietorCapital));
+  ry = drawItemRow(rightX, ry, profitLabel, profitText);
+  ry = drawItemRow(rightX, ry, 'Less: Drawings', formatAccountBsInr(bs.drawings, true), { bottomRule: true });
+  ry = drawItemRow(rightX, ry, 'Closing Capital', formatAccountBsInr(bs.closingCapital), { bold: true, indent: 42, extraAfter: 44 });
+
+  ry = drawSectionBar(rightX, ry, 'B. Long Term Liabilities');
+  ry = drawItemRow(rightX, ry, 'Vehicle Loans (Car / Van Loans)', formatAccountBsInr(bs.vehicleLoans));
+  ry = drawItemRow(rightX, ry, 'Other Term Loans', formatAccountBsInr(bs.otherTermLoans), { extraAfter: 40 });
+  ry = drawItemRow(rightX, ry, 'Total Long Term Liabilities', formatAccountBsInr(bs.totalLongTermLiabilities), { bold: true, navy: true, topRule: true, indent: 32, extraAfter: 44 });
+
+  ry = drawSectionBar(rightX, ry, 'C. Current Liabilities');
+  ry = drawItemRow(rightX, ry, 'Sundry Creditors (Vendors / Service Providers)', formatAccountBsInr(bs.sundryCreditors));
+  ry = drawItemRow(rightX, ry, 'Outstanding Expenses (Fuel, Maintenance, etc.)', formatAccountBsInr(bs.outstandingExpenses));
+  ry = drawItemRow(rightX, ry, 'Salaries Payable', formatAccountBsInr(bs.salariesPayable));
+  ry = drawItemRow(rightX, ry, 'GST Payable', formatAccountBsInr(bs.gstPayable));
+  ry = drawItemRow(rightX, ry, 'TDS Payable', formatAccountBsInr(bs.tdsPayable));
+  ry = drawItemRow(rightX, ry, 'Other Current Liabilities', formatAccountBsInr(bs.otherCurrentLiabilities), { extraAfter: 40 });
+  ry = drawItemRow(rightX, ry, 'Total Current Liabilities', formatAccountBsInr(bs.totalCurrentLiabilities), { bold: true, navy: true, topRule: true, indent: 32, extraAfter: 38 });
+
+  // Grand Total Bars Aligned Across Bottom
+  const grandY = Math.max(ly, ry, H - 150);
+  const drawGrandBar = (x, label, valText) => {
+    ctx.fillStyle = '#DCEBFB';
+    ctx.fillRect(x, grandY, colW, 44);
+    ctx.strokeStyle = '#0E4380';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, grandY);
+    ctx.lineTo(x + colW, grandY);
+    ctx.moveTo(x, grandY + 44);
+    ctx.lineTo(x + colW, grandY + 44);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0B2545';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(label, x + 12, grandY + 30);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#000000';
+    ctx.fillText(valText, x + colW - 12, grandY + 30);
+  };
+
+  drawGrandBar(leftX, 'Total Assets', formatAccountBsInr(bs.totalAssets));
+  drawGrandBar(rightX, 'Total Liabilities & Capital', formatAccountBsInr(bs.totalLiabilitiesAndCapital));
+
+  return canvas;
+}
+
+async function downloadAccountsStatementPdf(statementType, fyCode) {
+  const data = computeAccountsStatementsForFy(fyCode);
+  const isBs = statementType === 'BALANCE_SHEET';
+  const fileName = isBs ? `Balance_Sheet_FY_${data.fy.code}.pdf` : `Profit_and_Loss_Statement_FY_${data.fy.code}.pdf`;
+  const docTitle = isBs ? `Balance Sheet - FY ${data.fy.code}` : `Profit & Loss Statement - FY ${data.fy.code}`;
+  const html = isBs ? renderAccountsBalanceSheetHtml(data) : renderAccountsPnlSheetHtml(data);
+
+  await triggerStandaloneDocDownload(fileName, docTitle, html, {
+    pdfTemplate: isBs ? 'ACCOUNTS_BALANCE_SHEET' : 'ACCOUNTS_PNL',
+    accountsData: data,
+    fileKey: `accounts-${isBs ? 'bs' : 'pnl'}-pdf:${data.fy.code}`
+  });
+  showStatusBanner(`Downloaded ${docTitle} PDF.`);
+}
+
+function downloadAccountsStatementExcel(statementType, fyCode) {
+  const data = computeAccountsStatementsForFy(fyCode);
+  const { fy, meta, pnl, bs } = data;
+  const isBs = statementType === 'BALANCE_SHEET';
+
+  let bodyHtml = '';
+  if (!isBs) {
+    const expRows = [
+      ['Fuel Expenses', pnl.fuelExpenses],
+      ['Driver Salary / Bata', pnl.driverSalaryBata],
+      ['Vehicle Maintenance', pnl.vehicleMaintenance],
+      ['Toll & Parking', pnl.tollParking],
+      ['Vehicle Insurance', pnl.vehicleInsurance],
+      ['Vehicle Permit & Road Tax', pnl.vehiclePermitRoadTax],
+      ['Vehicle EMI Interest', pnl.vehicleEmiInterest],
+      ['Office Expenses', pnl.officeExpenses],
+      ['Advertisement', pnl.advertisement],
+      ['Depreciation', pnl.depreciation],
+      ['Other Expenses', pnl.otherExpenses]
+    ];
+    bodyHtml = `
+      <table style="border:2px solid #000000; width:100%;">
+        <tr><td colspan="3" style="text-align:center; font-size:18pt; font-weight:bold; border:none;">${escapeHtml(meta.companyName)}</td></tr>
+        <tr><td colspan="3" style="text-align:center; font-size:10pt; border:none;">[${escapeHtml(meta.address)}]</td></tr>
+        <tr><td colspan="3" style="text-align:center; font-size:10pt; border:none;">[Phone: ${escapeHtml(meta.phone)}] [Email: ${escapeHtml(meta.email)}]</td></tr>
+        <tr><td colspan="3" style="text-align:center; font-size:15pt; font-weight:bold; border:none;">Profit &amp; Loss Statement</td></tr>
+        <tr><td colspan="3" style="text-align:center; font-size:11pt; font-weight:bold; border:none; padding-bottom:12px;">For the Period Ended ${escapeHtml(fy.asOfLabel)}</td></tr>
+
+        <tr class="navy bold"><td style="width:64%;">Income</td><td class="center" style="width:18%;">₹</td><td class="center" style="width:18%;">₹</td></tr>
+        <tr><td>Total Income from Trips</td><td class="num">${Math.round(pnl.totalIncomeFromTrips)}</td><td></td></tr>
+        <tr><td>Vehicle Rental Income</td><td class="num">${Math.round(pnl.vehicleRentalIncome)}</td><td></td></tr>
+        <tr><td>Other Income</td><td class="num">${Math.round(pnl.otherIncome)}</td><td></td></tr>
+        <tr class="navy bold"><td>Total Income</td><td></td><td class="num">${Math.round(pnl.totalIncome)}</td></tr>
+        <tr><td colspan="3" style="border:none; height:10px;"></td></tr>
+
+        <tr class="navy bold"><td>Expenses</td><td></td><td></td></tr>
+        ${expRows.map(([l, v]) => `<tr><td>${escapeHtml(l)}</td><td class="num">${Math.round(v)}</td><td></td></tr>`).join('')}
+        <tr class="navy bold"><td>Total Expenses</td><td></td><td class="num">${Math.round(pnl.totalExpenses)}</td></tr>
+        <tr><td colspan="3" style="border:none; height:10px;"></td></tr>
+
+        <tr class="navy bold"><td>Profit / Loss</td><td></td><td class="num">${Math.round(pnl.netProfit)}</td></tr>
+      </table>
+    `;
+  } else {
+    const profitLabel = bs.currentYearProfit < 0 ? 'Less: Current Year Loss' : 'Add: Current Year Profit';
+    bodyHtml = `
+      <table style="width:100%;">
+        <tr><td colspan="5" style="text-align:center; font-size:18pt; font-weight:bold; color:#0B2545; border:none;">${escapeHtml(meta.companyName)}</td></tr>
+        <tr><td colspan="5" style="text-align:center; font-size:10.5pt; color:#0B2545; border:none;">${escapeHtml(meta.address)}</td></tr>
+        <tr><td colspan="5" style="text-align:center; font-size:15pt; font-weight:bold; color:#0B2545; border:none;">BALANCE SHEET</td></tr>
+        <tr><td colspan="5" style="text-align:center; font-size:11pt; font-weight:bold; color:#0B2545; border:none; padding-bottom:12px;">As of ${escapeHtml(fy.asOfLabel)}</td></tr>
+
+        <tr>
+          <th colspan="2" style="background:#FFFFFF; color:#0E4380; border-bottom:2px solid #0E4380; text-align:left; font-size:13pt;">ASSETS</th>
+          <th style="width:24px; border:none; background:#FFFFFF;"></th>
+          <th colspan="2" style="background:#FFFFFF; color:#0E4380; border-bottom:2px solid #0E4380; text-align:left; font-size:13pt;">LIABILITIES</th>
+        </tr>
+        <tr>
+          <td colspan="2" class="secbar">A. Fixed Assets</td>
+          <td style="border:none;"></td>
+          <td colspan="2" class="secbar">A. Capital &amp; Reserves</td>
+        </tr>
+        <tr>
+          <td>Vehicles (Cars, Cabs &amp; Tourist Vans)</td><td class="num">${Math.round(bs.vehiclesGross)}</td>
+          <td style="border:none;"></td>
+          <td>Proprietor's Capital</td><td class="num">${Math.round(bs.proprietorCapital)}</td>
+        </tr>
+        <tr>
+          <td>Less: Accumulated Depreciation</td><td class="num">-${Math.round(bs.vehiclesAccDep)}</td>
+          <td style="border:none;"></td>
+          <td>${profitLabel}</td><td class="num">${Math.round(bs.currentYearProfit)}</td>
+        </tr>
+        <tr>
+          <td class="bold">&nbsp;&nbsp;Net Vehicles</td><td class="num bold">${Math.round(bs.netVehicles)}</td>
+          <td style="border:none;"></td>
+          <td>Less: Drawings</td><td class="num">-${Math.round(bs.drawings)}</td>
+        </tr>
+        <tr>
+          <td>Office Equipment (Computers, Printers, etc.)</td><td class="num">${Math.round(bs.officeEquipGross)}</td>
+          <td style="border:none;"></td>
+          <td class="bold">&nbsp;&nbsp;Closing Capital</td><td class="num bold">${Math.round(bs.closingCapital)}</td>
+        </tr>
+        <tr>
+          <td>Less: Depreciation</td><td class="num">-${Math.round(bs.officeEquipAccDep)}</td>
+          <td style="border:none;"></td>
+          <td colspan="2" class="secbar">B. Long Term Liabilities</td>
+        </tr>
+        <tr>
+          <td class="bold">&nbsp;&nbsp;Net Office Equipment</td><td class="num bold">${Math.round(bs.netOfficeEquip)}</td>
+          <td style="border:none;"></td>
+          <td>Vehicle Loans (Car / Van Loans)</td><td class="num">${Math.round(bs.vehicleLoans)}</td>
+        </tr>
+        <tr>
+          <td>Furniture &amp; Fixtures</td><td class="num">${Math.round(bs.furnitureGross)}</td>
+          <td style="border:none;"></td>
+          <td>Other Term Loans</td><td class="num">${Math.round(bs.otherTermLoans)}</td>
+        </tr>
+        <tr>
+          <td>Less: Depreciation</td><td class="num">-${Math.round(bs.furnitureAccDep)}</td>
+          <td style="border:none;"></td>
+          <td class="bold navy">&nbsp;&nbsp;Total Long Term Liabilities</td><td class="num bold">${Math.round(bs.totalLongTermLiabilities)}</td>
+        </tr>
+        <tr>
+          <td class="bold">&nbsp;&nbsp;Net Furniture &amp; Fixtures</td><td class="num bold">${Math.round(bs.netFurniture)}</td>
+          <td style="border:none;"></td>
+          <td colspan="2" class="secbar">C. Current Liabilities</td>
+        </tr>
+        <tr>
+          <td class="secbar bold">Total Fixed Assets</td><td class="secbar num bold">${Math.round(bs.totalFixedAssets)}</td>
+          <td style="border:none;"></td>
+          <td>Sundry Creditors (Vendors / Service Providers)</td><td class="num">${Math.round(bs.sundryCreditors)}</td>
+        </tr>
+        <tr>
+          <td colspan="2" class="secbar">B. Current Assets</td>
+          <td style="border:none;"></td>
+          <td>Outstanding Expenses (Fuel, Maintenance, etc.)</td><td class="num">${Math.round(bs.outstandingExpenses)}</td>
+        </tr>
+        <tr>
+          <td>Cash in Hand</td><td class="num">${Math.round(bs.cashInHand)}</td>
+          <td style="border:none;"></td>
+          <td>Salaries Payable</td><td class="num">${Math.round(bs.salariesPayable)}</td>
+        </tr>
+        <tr>
+          <td>Bank Balances</td><td class="num">${Math.round(bs.bankBalances)}</td>
+          <td style="border:none;"></td>
+          <td>GST Payable</td><td class="num">${Math.round(bs.gstPayable)}</td>
+        </tr>
+        <tr>
+          <td>Customer Receivables (Booking Dues)</td><td class="num">${Math.round(bs.customerReceivables)}</td>
+          <td style="border:none;"></td>
+          <td>TDS Payable</td><td class="num">${Math.round(bs.tdsPayable)}</td>
+        </tr>
+        <tr>
+          <td>Security Deposits (Office / Vehicle)</td><td class="num">${Math.round(bs.securityDeposits)}</td>
+          <td style="border:none;"></td>
+          <td>Other Current Liabilities</td><td class="num">${Math.round(bs.otherCurrentLiabilities)}</td>
+        </tr>
+        <tr>
+          <td>Prepaid Expenses (Insurance, Permit, etc.)</td><td class="num">${Math.round(bs.prepaidExpenses)}</td>
+          <td style="border:none;"></td>
+          <td class="bold navy">&nbsp;&nbsp;Total Current Liabilities</td><td class="num bold">${Math.round(bs.totalCurrentLiabilities)}</td>
+        </tr>
+        <tr>
+          <td>Other Current Assets</td><td class="num">${Math.round(bs.otherCurrentAssets)}</td>
+          <td style="border:none;"></td>
+          <td></td><td></td>
+        </tr>
+        <tr>
+          <td class="bold navy">&nbsp;&nbsp;Total Current Assets</td><td class="num bold">${Math.round(bs.totalCurrentAssets)}</td>
+          <td style="border:none;"></td>
+          <td></td><td></td>
+        </tr>
+        <tr>
+          <td class="secbar bold" style="border-top:2px solid #0E4380; border-bottom:2px solid #0E4380;">Total Assets</td>
+          <td class="secbar num bold" style="border-top:2px solid #0E4380; border-bottom:2px solid #0E4380;">${Math.round(bs.totalAssets)}</td>
+          <td style="border:none;"></td>
+          <td class="secbar bold" style="border-top:2px solid #0E4380; border-bottom:2px solid #0E4380;">Total Liabilities &amp; Capital</td>
+          <td class="secbar num bold" style="border-top:2px solid #0E4380; border-bottom:2px solid #0E4380;">${Math.round(bs.totalLiabilitiesAndCapital)}</td>
+        </tr>
+      </table>
+    `;
+  }
+
+  const excelDoc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body { font-family: Arial, sans-serif; font-size: 10.5pt; }
+      table { border-collapse: collapse; }
+      td, th { border: 1px solid #334155; padding: 5px 9px; }
+      .num { text-align: right; mso-number-format:"#,##0"; }
+      .center { text-align: center; }
+      .bold { font-weight: bold; }
+      .navy { color: #00008B; }
+      .secbar { background-color: #DCEBFB; color: #0E4380; font-weight: bold; }
+    </style>
+  </head>
+  <body>${bodyHtml}</body>
+  </html>`;
+
+  const fileName = isBs ? `Balance_Sheet_FY_${fy.code}.xls` : `Profit_and_Loss_Statement_FY_${fy.code}.xls`;
+  const blob = new Blob([excelDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 400);
+  showStatusBanner(`Exported ${fileName}.`);
 }
 
 function renderSubscriptionSection() {

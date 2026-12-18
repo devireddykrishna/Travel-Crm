@@ -313,128 +313,6 @@
     };
   }
 
-  function toFirestoreAccountingConfig(acctState, uid, nextVersion, nowMs) {
-    const a = acctState || {};
-    return {
-      userId: clampStr(uid, 128),
-      activeFy: clampStr(a.activeFy || '2026-27', 20) || '2026-27',
-      entityType: clampStr(a.entityType || 'INDIVIDUAL_PROPRIETOR', 40) || 'INDIVIDUAL_PROPRIETOR',
-      defaultTripExpenseChannel: clampStr(a.defaultTripExpenseChannel, 20) === 'Bank' ? 'Bank' : 'Cash',
-      taxRuleSets: (a.taxRuleSets && typeof a.taxRuleSets === 'object' && !Array.isArray(a.taxRuleSets)) ? a.taxRuleSets : {},
-      openingBalancesByFy: (a.openingBalancesByFy && typeof a.openingBalancesByFy === 'object' && !Array.isArray(a.openingBalancesByFy)) ? a.openingBalancesByFy : {},
-      fyLocks: (a.fyLocks && typeof a.fyLocks === 'object' && !Array.isArray(a.fyLocks)) ? a.fyLocks : {},
-      version: clampInt(nextVersion != null ? nextVersion : 1, 0, 10000000),
-      clientUpdatedAtMs: clampInt(nowMs != null ? nowMs : Date.now(), 0, 9999999999999)
-    };
-  }
-
-  function toFirestoreAccountingLoan(record, uid, nextVersion, nowMs) {
-    const rate = Number(record.annualInterestRatePct);
-    const safeRate = Number.isFinite(rate) ? Math.max(0, Math.min(100, Math.round(rate * 1000) / 1000)) : 0;
-    return {
-      userId: clampStr(uid, 128),
-      loanName: clampStr(record.loanName || 'Vehicle Loan', 100) || 'Vehicle Loan',
-      lenderName: clampStr(record.lenderName, 120),
-      vehicleId: clampStr(record.vehicleId, 80),
-      vehicleNumber: clampStr(record.vehicleNumber, 30),
-      principalSanctioned: clampInt(record.principalSanctioned, 0, 200000000),
-      openingPrincipal: clampInt(record.openingPrincipal != null ? record.openingPrincipal : record.principalSanctioned, 0, 200000000),
-      annualInterestRatePct: safeRate,
-      tenureMonths: clampInt(record.tenureMonths != null ? record.tenureMonths : 12, 1, 600),
-      emiAmount: clampInt(record.emiAmount, 0, 50000000),
-      startDate: clampStr(record.startDate, 30),
-      version: clampInt(nextVersion != null ? nextVersion : (Number(record.version) || 1), 0, 10000000),
-      clientUpdatedAtMs: clampInt(nowMs != null ? nowMs : Date.now(), 0, 9999999999999)
-    };
-  }
-
-  function toFirestoreAccountingAsset(record, uid, nextVersion, nowMs) {
-    const method = clampStr(record.depreciationMethod, 20).toUpperCase() === 'SLM' ? 'SLM' : 'WDV';
-    const customRate = record.customRatePct != null && Number.isFinite(Number(record.customRatePct))
-      ? Math.max(0, Math.min(100, Math.round(Number(record.customRatePct) * 1000) / 1000))
-      : null;
-    return {
-      userId: clampStr(uid, 128),
-      assetName: clampStr(record.assetName || 'Fleet Vehicle', 120) || 'Fleet Vehicle',
-      assetCategory: clampStr(record.assetCategory || 'MOTOR_CAR_COMMERCIAL', 40) || 'MOTOR_CAR_COMMERCIAL',
-      depreciationBlockCode: clampStr(record.depreciationBlockCode || 'BLOCK_MOTOR_VEHICLES', 40) || 'BLOCK_MOTOR_VEHICLES',
-      depreciationMethod: method,
-      registrationNumber: clampStr(record.registrationNumber, 30),
-      vehicleId: clampStr(record.vehicleId, 80),
-      purchaseDate: clampStr(record.purchaseDate, 30),
-      putToUseDate: clampStr(record.putToUseDate || record.purchaseDate, 30),
-      purchaseCost: clampInt(record.purchaseCost, 0, 200000000),
-      openingWdv: record.openingWdv != null ? clampInt(record.openingWdv, 0, 200000000) : null,
-      customRatePct: customRate,
-      disposalDate: clampStr(record.disposalDate, 30),
-      disposalProceeds: clampInt(record.disposalProceeds, 0, 200000000),
-      version: clampInt(nextVersion != null ? nextVersion : (Number(record.version) || 1), 0, 10000000),
-      clientUpdatedAtMs: clampInt(nowMs != null ? nowMs : Date.now(), 0, 9999999999999)
-    };
-  }
-
-  function toFirestoreAccountingReview(record, uid, nextVersion, nowMs) {
-    return {
-      userId: clampStr(uid, 128),
-      sourceKey: clampStr(record.sourceKey, 160),
-      action: clampStr(record.action || 'CONFIRMED_ACCOUNT', 40),
-      accountCode: clampStr(record.accountCode, 20),
-      creditAccountCode: clampStr(record.creditAccountCode, 20),
-      loanId: clampStr(record.loanId, 80),
-      principalAmount: record.principalAmount != null ? clampInt(record.principalAmount, 0, 200000000) : null,
-      interestAmount: record.interestAmount != null ? clampInt(record.interestAmount, 0, 200000000) : null,
-      reason: clampStr(record.reason, 250),
-      confirmedBy: clampStr(record.confirmedBy || 'owner', 120) || 'owner',
-      confirmedAtMs: clampInt(record.confirmedAtMs || Date.now(), 0, 9999999999999),
-      version: clampInt(nextVersion != null ? nextVersion : (Number(record.version) || 1), 0, 10000000),
-      clientUpdatedAtMs: clampInt(nowMs != null ? nowMs : Date.now(), 0, 9999999999999)
-    };
-  }
-
-  function toFirestoreAccountingJournal(record, uid) {
-    const rawLines = Array.isArray(record.lines) ? record.lines.slice(0, 20) : [];
-    const lines = rawLines.map(ln => ({
-      accountCode: clampStr(ln.accountCode, 20),
-      debit: clampInt(ln.debit, 0, 200000000),
-      credit: clampInt(ln.credit, 0, 200000000),
-      memo: clampStr(ln.memo, 120)
-    }));
-    return {
-      userId: clampStr(uid, 128),
-      voucherNo: clampStr(record.voucherNo, 60),
-      sourceKey: clampStr(record.sourceKey, 160),
-      sourceModule: clampStr(record.sourceModule, 40),
-      sourceId: clampStr(record.sourceId, 120),
-      sourceFingerprint: clampStr(record.sourceFingerprint, 64),
-      dateIso: clampStr(record.dateIso, 30),
-      fy: clampStr(record.fy, 20),
-      ay: clampStr(record.ay, 20),
-      narration: clampStr(record.narration, 250),
-      reason: clampStr(record.reason, 250),
-      totalDebit: clampInt(record.totalDebit, 0, 200000000),
-      totalCredit: clampInt(record.totalCredit, 0, 200000000),
-      lines,
-      status: 'POSTED',
-      postedAtMs: clampInt(record.postedAtMs || Date.now(), 0, 9999999999999)
-    };
-  }
-
-  function toFirestoreAccountingAuditLog(record, uid) {
-    return {
-      userId: clampStr(uid, 128),
-      timestamp: clampStr(record.timestamp || new Date().toISOString(), 40),
-      timestampMs: clampInt(record.timestampMs || Date.now(), 0, 9999999999999),
-      fy: clampStr(record.fy, 20),
-      action: clampStr(record.action, 60),
-      targetType: clampStr(record.targetType, 60),
-      targetId: clampStr(record.targetId, 120),
-      actorEmail: clampStr(record.actorEmail || 'owner', 120),
-      reason: clampStr(record.reason, 300),
-      beforeSummary: clampStr(record.beforeSummary, 300),
-      afterSummary: clampStr(record.afterSummary, 300)
-    };
-  }
-
   // --- STRIP TIMESTAMPS/META FOR STABLE CONTENT DIFF HASHING ---
 
   function canonicalSignature(collectionName, record) {
@@ -453,11 +331,6 @@
       case 'leads': return toFirestoreLead(record, uid, nextVersion, nowMs);
       case 'customers': return toFirestoreCustomer(record, uid, nextVersion, nowMs);
       case 'payments': return toFirestorePayment(record, uid, nextVersion, nowMs);
-      case 'accounting_loans': return toFirestoreAccountingLoan(record, uid, nextVersion, nowMs);
-      case 'accounting_assets': return toFirestoreAccountingAsset(record, uid, nextVersion, nowMs);
-      case 'accounting_reviews': return toFirestoreAccountingReview(record, uid, nextVersion, nowMs);
-      case 'accounting_journals': return toFirestoreAccountingJournal(record, uid);
-      case 'accounting_audit_logs': return toFirestoreAccountingAuditLog(record, uid);
       default: throw new Error(`Unsupported collection: ${collectionName}`);
     }
   }
@@ -578,14 +451,11 @@
    * Computes exact CREATE, UPDATE, DELETE operations between previous cloud state
    * and current local UI state.
    */
-  const APPEND_ONLY_COLLECTIONS = new Set(['accounting_journals', 'accounting_audit_logs']);
-
   function computeCollectionDiff(collectionName, previousByIdMap, currentList) {
     const creates = [];
     const updates = [];
     const deletes = [];
     const seenIds = new Set();
-    const isAppendOnly = APPEND_ONLY_COLLECTIONS.has(collectionName);
 
     (currentList || []).forEach(rec => {
       if (!rec) return;
@@ -595,7 +465,7 @@
       const prev = previousByIdMap.get(docId);
       if (!prev) {
         creates.push({ id: docId, record: rec, signature: sig });
-      } else if (!isAppendOnly && prev.signature !== sig) {
+      } else if (prev.signature !== sig) {
         updates.push({
           id: docId,
           record: rec,
@@ -605,13 +475,11 @@
       }
     });
 
-    if (!isAppendOnly) {
-      previousByIdMap.forEach((prevMeta, docId) => {
-        if (!seenIds.has(docId)) {
-          deletes.push({ id: docId });
-        }
-      });
-    }
+    previousByIdMap.forEach((prevMeta, docId) => {
+      if (!seenIds.has(docId)) {
+        deletes.push({ id: docId });
+      }
+    });
 
     return { creates, updates, deletes };
   }
@@ -777,101 +645,9 @@
           referenceNumber: d.referenceNumber || '',
           bookingId: d.bookingId || ''
         };
-      case 'accounting_loans':
-        return {
-          ...base,
-          loanName: d.loanName || 'Vehicle Loan',
-          lenderName: d.lenderName || '',
-          vehicleId: d.vehicleId || '',
-          vehicleNumber: d.vehicleNumber || '',
-          principalSanctioned: clampInt(d.principalSanctioned, 0, 200000000),
-          openingPrincipal: clampInt(d.openingPrincipal, 0, 200000000),
-          annualInterestRatePct: Number(d.annualInterestRatePct) || 0,
-          tenureMonths: clampInt(d.tenureMonths, 1, 600),
-          emiAmount: clampInt(d.emiAmount, 0, 50000000),
-          startDate: d.startDate || ''
-        };
-      case 'accounting_assets':
-        return {
-          ...base,
-          assetName: d.assetName || '',
-          assetCategory: d.assetCategory || 'MOTOR_CAR_COMMERCIAL',
-          depreciationBlockCode: d.depreciationBlockCode || 'BLOCK_MOTOR_VEHICLES',
-          depreciationMethod: d.depreciationMethod || 'WDV',
-          registrationNumber: d.registrationNumber || '',
-          vehicleId: d.vehicleId || '',
-          purchaseDate: d.purchaseDate || '',
-          putToUseDate: d.putToUseDate || d.purchaseDate || '',
-          purchaseCost: clampInt(d.purchaseCost, 0, 200000000),
-          openingWdv: d.openingWdv != null ? clampInt(d.openingWdv, 0, 200000000) : null,
-          customRatePct: d.customRatePct != null ? Number(d.customRatePct) : null,
-          disposalDate: d.disposalDate || '',
-          disposalProceeds: clampInt(d.disposalProceeds, 0, 200000000)
-        };
-      case 'accounting_reviews':
-        return {
-          ...base,
-          sourceKey: d.sourceKey || '',
-          action: d.action || 'CONFIRMED_ACCOUNT',
-          accountCode: d.accountCode || '',
-          creditAccountCode: d.creditAccountCode || '',
-          loanId: d.loanId || '',
-          principalAmount: d.principalAmount != null ? clampInt(d.principalAmount, 0, 200000000) : null,
-          interestAmount: d.interestAmount != null ? clampInt(d.interestAmount, 0, 200000000) : null,
-          reason: d.reason || '',
-          confirmedBy: d.confirmedBy || '',
-          confirmedAtMs: Number(d.confirmedAtMs) || 0
-        };
-      case 'accounting_journals':
-        return {
-          ...base,
-          voucherNo: d.voucherNo || '',
-          sourceKey: d.sourceKey || '',
-          sourceModule: d.sourceModule || '',
-          sourceId: d.sourceId || '',
-          sourceFingerprint: d.sourceFingerprint || '',
-          dateIso: d.dateIso || '',
-          fy: d.fy || '',
-          ay: d.ay || '',
-          narration: d.narration || '',
-          reason: d.reason || '',
-          totalDebit: clampInt(d.totalDebit, 0, 200000000),
-          totalCredit: clampInt(d.totalCredit, 0, 200000000),
-          lines: Array.isArray(d.lines) ? d.lines : [],
-          status: d.status || 'POSTED',
-          postedAtMs: Number(d.postedAtMs) || 0
-        };
-      case 'accounting_audit_logs':
-        return {
-          ...base,
-          timestamp: d.timestamp || '',
-          timestampMs: Number(d.timestampMs) || 0,
-          fy: d.fy || '',
-          action: d.action || '',
-          targetType: d.targetType || '',
-          targetId: d.targetId || '',
-          actorEmail: d.actorEmail || '',
-          reason: d.reason || '',
-          beforeSummary: d.beforeSummary || '',
-          afterSummary: d.afterSummary || ''
-        };
       default:
         return { ...base, ...d };
     }
-  }
-
-  function fromFirestoreAccountingConfig(data) {
-    const d = data || {};
-    return {
-      activeFy: d.activeFy || '2026-27',
-      entityType: d.entityType || 'INDIVIDUAL_PROPRIETOR',
-      defaultTripExpenseChannel: d.defaultTripExpenseChannel === 'Bank' ? 'Bank' : 'Cash',
-      taxRuleSets: (d.taxRuleSets && typeof d.taxRuleSets === 'object') ? d.taxRuleSets : {},
-      openingBalancesByFy: (d.openingBalancesByFy && typeof d.openingBalancesByFy === 'object') ? d.openingBalancesByFy : {},
-      fyLocks: (d.fyLocks && typeof d.fyLocks === 'object') ? d.fyLocks : {},
-      version: Number(d.version) || 1,
-      clientUpdatedAtMs: Number(d.clientUpdatedAtMs) || timestampToMillis(d.updatedAt)
-    };
   }
 
   function fromFirestoreWorkspaceProfile(data, existingLogoDataUrl) {
@@ -950,12 +726,6 @@
     toFirestoreCustomer,
     toFirestorePayment,
     toFirestoreWorkspaceProfile,
-    toFirestoreAccountingConfig,
-    toFirestoreAccountingLoan,
-    toFirestoreAccountingAsset,
-    toFirestoreAccountingReview,
-    toFirestoreAccountingJournal,
-    toFirestoreAccountingAuditLog,
     toCanonicalPayload,
     canonicalSignature,
     recordFingerprint,
@@ -963,8 +733,7 @@
     planSafeMigration,
     computeCollectionDiff,
     fromFirestoreDoc,
-    fromFirestoreWorkspaceProfile,
-    fromFirestoreAccountingConfig
+    fromFirestoreWorkspaceProfile
   };
 
   if (typeof module !== 'undefined' && module.exports) {

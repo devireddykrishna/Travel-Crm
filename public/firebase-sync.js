@@ -28,9 +28,7 @@ import {
   updateDoc,
   deleteDoc,
   onSnapshot,
-  serverTimestamp,
-  query,
-  limit
+  serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const FIREBASE_WEB_CONFIG = {
@@ -44,14 +42,6 @@ const FIREBASE_WEB_CONFIG = {
 
 const FIRESTORE_DATABASE_ID = 'ai-studio-android-fleetcrm-61d992d8-92f0-4625-8171-eaeac1d244ea';
 const COLLECTIONS = ['bookings', 'customers', 'drivers', 'vehicles', 'leads', 'payments'];
-const ACCOUNTING_COLLECTIONS = [
-  'accounting_loans',
-  'accounting_assets',
-  'accounting_reviews',
-  'accounting_journals',
-  'accounting_audit_logs'
-];
-const ALL_SYNC_COLLECTIONS = [...COLLECTIONS, ...ACCOUNTING_COLLECTIONS];
 
 let firebaseApp = null;
 let auth = null;
@@ -66,10 +56,6 @@ let hasProfileLoaded = false;
 let lastProfileSignature = '';
 let lastProfileVersion = 0;
 let profileExistsInCloud = false;
-let hasAccountingConfigLoaded = false;
-let accountingConfigExistsInCloud = false;
-let lastAccountingConfigSignature = '';
-let lastAccountingConfigVersion = 0;
 let migrationInFlight = false;
 
 const cloudRegistry = {
@@ -78,31 +64,8 @@ const cloudRegistry = {
   drivers: new Map(),
   vehicles: new Map(),
   leads: new Map(),
-  payments: new Map(),
-  accounting_loans: new Map(),
-  accounting_assets: new Map(),
-  accounting_reviews: new Map(),
-  accounting_journals: new Map(),
-  accounting_audit_logs: new Map()
+  payments: new Map()
 };
-
-function handleFirestoreError(error, operationType, path) {
-  const user = auth ? auth.currentUser : null;
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    operationType,
-    path,
-    authInfo: {
-      userId: user?.uid || null,
-      email: user?.email || null,
-      emailVerified: user?.emailVerified ?? null,
-      isAnonymous: user?.isAnonymous ?? null,
-      tenantId: user?.tenantId || null
-    }
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  return errInfo;
-}
 
 const syncStatus = {
   mode: 'local_only', // 'local_only' | 'connecting' | 'synced' | 'syncing' | 'offline' | 'error'
@@ -162,16 +125,12 @@ function updateStatus(patch) {
 }
 
 function resetCloudRegistry() {
-  ALL_SYNC_COLLECTIONS.forEach(col => cloudRegistry[col].clear());
+  COLLECTIONS.forEach(col => cloudRegistry[col].clear());
   initialLoadedCollections.clear();
   hasProfileLoaded = false;
   profileExistsInCloud = false;
   lastProfileSignature = '';
   lastProfileVersion = 0;
-  hasAccountingConfigLoaded = false;
-  accountingConfigExistsInCloud = false;
-  lastAccountingConfigSignature = '';
-  lastAccountingConfigVersion = 0;
 }
 
 function stopRealtimeSync() {
@@ -196,41 +155,6 @@ function profileSignature(profilePayload) {
   delete copy.version;
   delete copy.clientUpdatedAtMs;
   return JSON.stringify(copy);
-}
-
-function accountingConfigSignature(cfgPayload) {
-  const copy = { ...cfgPayload };
-  delete copy.userId;
-  delete copy.version;
-  delete copy.clientUpdatedAtMs;
-  return JSON.stringify(copy);
-}
-
-function getAccountingCollectionArray(currentState, colName, core) {
-  const acct = (currentState && currentState.accounting) || {};
-  switch (colName) {
-    case 'accounting_loans':
-      return Array.isArray(acct.loans) ? acct.loans : [];
-    case 'accounting_assets':
-      return Array.isArray(acct.assets) ? acct.assets : [];
-    case 'accounting_reviews': {
-      const decMap = (acct.reviewDecisions && typeof acct.reviewDecisions === 'object') ? acct.reviewDecisions : {};
-      return Object.entries(decMap).map(([sourceKey, dec]) => ({
-        ...(dec || {}),
-        id: core.sanitizeDocId(`rev_${sourceKey}`, 'rev'),
-        sourceKey
-      }));
-    }
-    case 'accounting_journals': {
-      const posted = Array.isArray(acct.postedJournals) ? acct.postedJournals : [];
-      const adjs = Array.isArray(acct.adjustments) ? acct.adjustments : [];
-      return [...posted, ...adjs];
-    }
-    case 'accounting_audit_logs':
-      return Array.isArray(acct.auditLogs) ? acct.auditLogs.slice(0, 200) : [];
-    default:
-      return [];
-  }
 }
 
 /**
@@ -510,80 +434,6 @@ function startRealtimeSync(uid, email, options = {}) {
   );
   activeUnsubscribers.push(profileUnsub);
 
-  // 3. Subscribe to Accounting subcollections (Phase 1 & 2)
-  ACCOUNTING_COLLECTIONS.forEach(colName => {
-    const colPath = `users/${uid}/${colName}`;
-    const colQuery = query(collection(db, 'users', uid, colName), limit(500));
-    const unsub = onSnapshot(
-      colQuery,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        const mappedRecords = [];
-        const nextRegistry = new Map();
-        snapshot.docs.forEach(docSnap => {
-          const data = docSnap.data({ serverTimestamps: 'estimate' });
-          const mapped = core.fromFirestoreDoc(colName, docSnap.id, data, null);
-          mappedRecords.push(mapped);
-          nextRegistry.set(docSnap.id, {
-            signature: core.canonicalSignature(colName, mapped),
-            version: mapped.version || 1,
-            clientUpdatedAtMs: mapped.clientUpdatedAtMs || mapped.updatedAt || 0
-          });
-        });
-
-        cloudRegistry[colName] = nextRegistry;
-        initialLoadedCollections.add(colName);
-
-        if (typeof onRemoteApply === 'function') {
-          isApplyingRemoteSnapshot = true;
-          try {
-            onRemoteApply({ type: 'accounting_collection', collectionName: colName, records: mappedRecords });
-          } finally {
-            isApplyingRemoteSnapshot = false;
-          }
-        }
-      },
-      (error) => {
-        handleFirestoreError(error, 'list', colPath);
-      }
-    );
-    activeUnsubscribers.push(unsub);
-  });
-
-  // 4. Subscribe to /users/{uid}/accounting_config/default
-  const acctCfgPath = `users/${uid}/accounting_config/default`;
-  const acctCfgRef = doc(db, 'users', uid, 'accounting_config', 'default');
-  const acctCfgUnsub = onSnapshot(
-    acctCfgRef,
-    { includeMetadataChanges: true },
-    (docSnap) => {
-      hasAccountingConfigLoaded = true;
-      if (!docSnap.exists()) {
-        accountingConfigExistsInCloud = false;
-        return;
-      }
-      accountingConfigExistsInCloud = true;
-      const rawData = docSnap.data({ serverTimestamps: 'estimate' });
-      const parsed = core.fromFirestoreAccountingConfig(rawData);
-      lastAccountingConfigVersion = parsed.version || 1;
-      const canonicalCfg = core.toFirestoreAccountingConfig(parsed, uid, lastAccountingConfigVersion, parsed.clientUpdatedAtMs);
-      lastAccountingConfigSignature = accountingConfigSignature(canonicalCfg);
-
-      if (typeof onRemoteApply === 'function') {
-        isApplyingRemoteSnapshot = true;
-        try {
-          onRemoteApply({ type: 'accounting_config', config: parsed });
-        } finally {
-          isApplyingRemoteSnapshot = false;
-        }
-      }
-    },
-    (error) => {
-      handleFirestoreError(error, 'get', acctCfgPath);
-    }
-  );
-  activeUnsubscribers.push(acctCfgUnsub);
-
   return true;
 }
 
@@ -728,105 +578,6 @@ async function syncStateDiff(currentState) {
         mode: navigator.onLine === false ? 'offline' : 'syncing',
         hasPendingWrites: true
       });
-    }
-
-    // 3. Sync Accounting subcollections (additive & isolated from operational CRM collections)
-    if (currentState && currentState.accounting) {
-      for (const colName of ACCOUNTING_COLLECTIONS) {
-        const isAppendOnly = colName === 'accounting_journals' || colName === 'accounting_audit_logs';
-        const canEmitDeletes = !isAppendOnly && initialLoadedCollections.has(colName);
-        const currentList = getAccountingCollectionArray(currentState, colName, core);
-        const diff = core.computeCollectionDiff(colName, cloudRegistry[colName], currentList);
-
-        for (const item of diff.creates) {
-          const docRef = doc(db, 'users', uid, colName, item.id);
-          const basePayload = core.toCanonicalPayload(colName, item.record, uid, 1, nowMs);
-          const payload = colName === 'accounting_audit_logs'
-            ? { ...basePayload, createdAt: serverTimestamp() }
-            : { ...basePayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
-          cloudRegistry[colName].set(item.id, {
-            signature: item.signature,
-            version: 1,
-            clientUpdatedAtMs: nowMs
-          });
-          setDoc(docRef, payload).catch(err => {
-            handleFirestoreError(err, 'create', `users/${uid}/${colName}/${item.id}`);
-          });
-        }
-
-        if (!isAppendOnly) {
-          for (const item of diff.updates) {
-            const docRef = doc(db, 'users', uid, colName, item.id);
-            const fullPayload = core.toCanonicalPayload(colName, item.record, uid, item.nextVersion, nowMs);
-            const updatePayload = { ...fullPayload, updatedAt: serverTimestamp() };
-            delete updatePayload.userId;
-            if (colName === 'accounting_reviews') delete updatePayload.sourceKey;
-
-            cloudRegistry[colName].set(item.id, {
-              signature: item.signature,
-              version: item.nextVersion,
-              clientUpdatedAtMs: nowMs
-            });
-            updateDoc(docRef, updatePayload).catch(err => {
-              if (err && (err.code === 'not-found' || String(err.message || '').includes('No document to update'))) {
-                return setDoc(docRef, { ...fullPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-              }
-              handleFirestoreError(err, 'update', `users/${uid}/${colName}/${item.id}`);
-            });
-          }
-
-          if (canEmitDeletes) {
-            for (const item of diff.deletes) {
-              cloudRegistry[colName].delete(item.id);
-              deleteDoc(doc(db, 'users', uid, colName, item.id)).catch(err => {
-                handleFirestoreError(err, 'delete', `users/${uid}/${colName}/${item.id}`);
-              });
-            }
-          }
-        }
-      }
-
-      const nextCfgVer = Math.max(1, lastAccountingConfigVersion + 1);
-      const nextCfgPayload = core.toFirestoreAccountingConfig(currentState.accounting, uid, nextCfgVer, nowMs);
-      const nextCfgSig = accountingConfigSignature(nextCfgPayload);
-      const hasMeaningfulAcctCfg = Boolean(
-        Object.keys(nextCfgPayload.taxRuleSets || {}).length > 0 ||
-        Object.keys(nextCfgPayload.openingBalancesByFy || {}).length > 0 ||
-        Object.keys(nextCfgPayload.fyLocks || {}).length > 0
-      );
-
-      if (hasMeaningfulAcctCfg && nextCfgSig !== lastAccountingConfigSignature) {
-        lastAccountingConfigSignature = nextCfgSig;
-        lastAccountingConfigVersion = nextCfgVer;
-        const acctCfgRef = doc(db, 'users', uid, 'accounting_config', 'default');
-        if (!accountingConfigExistsInCloud) {
-          accountingConfigExistsInCloud = true;
-          setDoc(acctCfgRef, {
-            ...nextCfgPayload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          }).catch(err => {
-            const upd = { ...nextCfgPayload, updatedAt: serverTimestamp() };
-            delete upd.userId;
-            updateDoc(acctCfgRef, upd).catch(err2 => {
-              handleFirestoreError(err2, 'write', `users/${uid}/accounting_config/default`);
-            });
-          });
-        } else {
-          const upd = { ...nextCfgPayload, updatedAt: serverTimestamp() };
-          delete upd.userId;
-          updateDoc(acctCfgRef, upd).catch(err => {
-            if (err && (err.code === 'not-found' || String(err.message || '').includes('No document to update'))) {
-              return setDoc(acctCfgRef, {
-                ...nextCfgPayload,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-              });
-            }
-            handleFirestoreError(err, 'update', `users/${uid}/accounting_config/default`);
-          });
-        }
-      }
     }
   } catch (err) {
     console.error('[FleetCRM CloudSync] Diff sync error:', err);
