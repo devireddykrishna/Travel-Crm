@@ -1,0 +1,12 @@
+{
+  "name": "travel-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node -e \"import('node:fs').then(fs=>{const req=['public/index.html','public/app.js','public/styles.css','public/master-admin/index.html']; for(const f of req){if(!fs.existsSync(f))throw new Error('Missing '+f);} console.log('Verified static Travel CRM build in public/');})\"",
+    "lint": "node --check public/app.js && node --check server.mjs"
+  }
+}

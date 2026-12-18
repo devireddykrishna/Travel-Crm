@@ -311,6 +311,163 @@ service cloud.firestore {
              isValidSyncMeta(data);
     }
 
+    // 8. Accounting Config (FY, Opening Balances, FY Locks, Configurable Tax Rulesets)
+    function isValidAccountingConfig(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'activeFy', 'entityType', 'defaultTripExpenseChannel',
+               'taxRuleSets', 'openingBalancesByFy', 'fyLocks', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'activeFy', 'entityType', 'defaultTripExpenseChannel',
+               'taxRuleSets', 'openingBalancesByFy', 'fyLocks',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.activeFy is string && data.activeFy.size() >= 4 && data.activeFy.size() <= 20 &&
+             data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40 &&
+             data.defaultTripExpenseChannel is string && data.defaultTripExpenseChannel in ['Cash', 'Bank'] &&
+             data.taxRuleSets is map && data.taxRuleSets.size() <= 20 &&
+             data.openingBalancesByFy is map && data.openingBalancesByFy.size() <= 20 &&
+             data.fyLocks is map && data.fyLocks.size() <= 20 &&
+             isValidSyncMeta(data);
+    }
+
+    // 9. Accounting Vehicle Loan Master Blueprint
+    function isValidAccountingLoan(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'loanName', 'lenderName', 'principalSanctioned', 'openingPrincipal',
+               'annualInterestRatePct', 'tenureMonths', 'emiAmount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'loanName', 'lenderName', 'vehicleId', 'vehicleNumber',
+               'principalSanctioned', 'openingPrincipal', 'annualInterestRatePct',
+               'tenureMonths', 'emiAmount', 'startDate',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.loanName is string && data.loanName.size() >= 1 && data.loanName.size() <= 100 &&
+             data.lenderName is string && data.lenderName.size() <= 120 &&
+             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 80)) &&
+             (!('vehicleNumber' in data) || (data.vehicleNumber is string && data.vehicleNumber.size() <= 30)) &&
+             data.principalSanctioned is int && data.principalSanctioned >= 0 && data.principalSanctioned <= 200000000 &&
+             data.openingPrincipal is int && data.openingPrincipal >= 0 && data.openingPrincipal <= 200000000 &&
+             (data.annualInterestRatePct is int || data.annualInterestRatePct is float) &&
+             data.annualInterestRatePct >= 0 && data.annualInterestRatePct <= 100 &&
+             data.tenureMonths is int && data.tenureMonths >= 1 && data.tenureMonths <= 600 &&
+             data.emiAmount is int && data.emiAmount >= 0 && data.emiAmount <= 50000000 &&
+             (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 30)) &&
+             isValidSyncMeta(data);
+    }
+
+    // 10. Accounting Fixed Asset Register Blueprint
+    function isValidAccountingAsset(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'assetName', 'assetCategory', 'depreciationBlockCode',
+               'depreciationMethod', 'purchaseDate', 'purchaseCost', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'assetName', 'assetCategory', 'depreciationBlockCode', 'depreciationMethod',
+               'registrationNumber', 'vehicleId', 'purchaseDate', 'putToUseDate',
+               'purchaseCost', 'openingWdv', 'customRatePct', 'disposalDate', 'disposalProceeds',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 120 &&
+             data.assetCategory is string && data.assetCategory.size() >= 1 && data.assetCategory.size() <= 40 &&
+             data.depreciationBlockCode is string && data.depreciationBlockCode.size() >= 1 && data.depreciationBlockCode.size() <= 40 &&
+             data.depreciationMethod is string && data.depreciationMethod in ['WDV', 'SLM'] &&
+             (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 30)) &&
+             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 80)) &&
+             data.purchaseDate is string && data.purchaseDate.size() <= 30 &&
+             (!('putToUseDate' in data) || (data.putToUseDate is string && data.putToUseDate.size() <= 30)) &&
+             data.purchaseCost is int && data.purchaseCost >= 0 && data.purchaseCost <= 200000000 &&
+             (!('openingWdv' in data) || data.openingWdv == null || (data.openingWdv is int && data.openingWdv >= 0 && data.openingWdv <= 200000000)) &&
+             (!('customRatePct' in data) || data.customRatePct == null || ((data.customRatePct is int || data.customRatePct is float) && data.customRatePct >= 0 && data.customRatePct <= 100)) &&
+             (!('disposalDate' in data) || (data.disposalDate is string && data.disposalDate.size() <= 30)) &&
+             (!('disposalProceeds' in data) || (data.disposalProceeds is int && data.disposalProceeds >= 0 && data.disposalProceeds <= 200000000)) &&
+             isValidSyncMeta(data);
+    }
+
+    // 11. Accounting Review & Classification Decision Blueprint
+    function isValidAccountingReview(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'sourceKey', 'action', 'confirmedBy', 'confirmedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'sourceKey', 'action', 'accountCode', 'creditAccountCode',
+               'loanId', 'principalAmount', 'interestAmount', 'reason',
+               'confirmedBy', 'confirmedAtMs', 'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.sourceKey is string && data.sourceKey.size() >= 1 && data.sourceKey.size() <= 160 &&
+             data.action is string && data.action in [
+               'CONFIRMED_ACCOUNT', 'CONFIRMED_EMI_SPLIT', 'CONFIRM_BOOKING_AS_IS',
+               'CONFIRM_SEPARATE_EXPENSE', 'MARK_DUPLICATE_IGNORE'
+             ] &&
+             (!('accountCode' in data) || (data.accountCode is string && data.accountCode.size() <= 20)) &&
+             (!('creditAccountCode' in data) || (data.creditAccountCode is string && data.creditAccountCode.size() <= 20)) &&
+             (!('loanId' in data) || (data.loanId is string && data.loanId.size() <= 80)) &&
+             (!('principalAmount' in data) || data.principalAmount == null || (data.principalAmount is int && data.principalAmount >= 0 && data.principalAmount <= 200000000)) &&
+             (!('interestAmount' in data) || data.interestAmount == null || (data.interestAmount is int && data.interestAmount >= 0 && data.interestAmount <= 200000000)) &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 250)) &&
+             data.confirmedBy is string && data.confirmedBy.size() <= 120 &&
+             data.confirmedAtMs is int && data.confirmedAtMs >= 0 && data.confirmedAtMs <= 9999999999999 &&
+             isValidSyncMeta(data);
+    }
+
+    // 12. Immutable Double-Entry Journal / Adjustment Voucher Blueprint
+    function isValidAccountingJournal(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'voucherNo', 'sourceKey', 'sourceModule', 'sourceId',
+               'dateIso', 'fy', 'ay', 'narration', 'totalDebit', 'totalCredit',
+               'lines', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'voucherNo', 'sourceKey', 'sourceModule', 'sourceId', 'sourceFingerprint',
+               'dateIso', 'fy', 'ay', 'narration', 'reason', 'totalDebit', 'totalCredit',
+               'lines', 'status', 'postedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.voucherNo is string && data.voucherNo.size() >= 1 && data.voucherNo.size() <= 60 &&
+             data.sourceKey is string && data.sourceKey.size() >= 1 && data.sourceKey.size() <= 160 &&
+             data.sourceModule is string && data.sourceModule.size() >= 1 && data.sourceModule.size() <= 40 &&
+             data.sourceId is string && data.sourceId.size() >= 1 && data.sourceId.size() <= 120 &&
+             (!('sourceFingerprint' in data) || (data.sourceFingerprint is string && data.sourceFingerprint.size() <= 64)) &&
+             data.dateIso is string && data.dateIso.size() <= 30 &&
+             data.fy is string && data.fy.size() >= 4 && data.fy.size() <= 20 &&
+             data.ay is string && data.ay.size() >= 4 && data.ay.size() <= 20 &&
+             data.narration is string && data.narration.size() <= 250 &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 250)) &&
+             data.totalDebit is int && data.totalDebit > 0 && data.totalDebit <= 200000000 &&
+             data.totalCredit is int && data.totalCredit == data.totalDebit &&
+             data.lines is list && data.lines.size() >= 2 && data.lines.size() <= 20 &&
+             data.lines[0] is map && data.lines[0].keys().hasOnly(['accountCode', 'debit', 'credit', 'memo']) &&
+             data.status is string && data.status == 'POSTED' &&
+             (!('postedAtMs' in data) || (data.postedAtMs is int && data.postedAtMs >= 0 && data.postedAtMs <= 9999999999999));
+    }
+
+    // 13. Append-Only Immutable Accounting Audit Log Blueprint
+    function isValidAccountingAuditLog(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'timestamp', 'timestampMs', 'action', 'targetType', 'targetId', 'actorEmail', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'timestamp', 'timestampMs', 'fy', 'action', 'targetType', 'targetId',
+               'actorEmail', 'reason', 'beforeSummary', 'afterSummary', 'createdAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.timestamp is string && data.timestamp.size() <= 40 &&
+             data.timestampMs is int && data.timestampMs >= 0 && data.timestampMs <= 9999999999999 &&
+             (!('fy' in data) || (data.fy is string && data.fy.size() <= 20)) &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+             data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 60 &&
+             data.targetId is string && data.targetId.size() <= 120 &&
+             data.actorEmail is string && data.actorEmail.size() <= 120 &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 300)) &&
+             (!('beforeSummary' in data) || (data.beforeSummary is string && data.beforeSummary.size() <= 300)) &&
+             (!('afterSummary' in data) || (data.afterSummary is string && data.afterSummary.size() <= 300));
+    }
+
     match /users/{userId} {
       match /workspace/{docId} {
         allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
@@ -455,6 +612,100 @@ service cloud.firestore {
                            'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
+      }
+
+      match /accounting_config/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'default';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'default' &&
+                         isValidAccountingConfig(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && docId == 'default' &&
+                         isValidAccountingConfig(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'activeFy', 'entityType', 'defaultTripExpenseChannel',
+                           'taxRuleSets', 'openingBalancesByFy', 'fyLocks',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
+      match /accounting_loans/{loanId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(loanId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(loanId) &&
+                         isValidAccountingLoan(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(loanId) &&
+                         isValidAccountingLoan(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'loanName', 'lenderName', 'vehicleId', 'vehicleNumber',
+                           'principalSanctioned', 'openingPrincipal', 'annualInterestRatePct',
+                           'tenureMonths', 'emiAmount', 'startDate',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(loanId);
+      }
+
+      match /accounting_assets/{assetId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(assetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(assetId) &&
+                         isValidAccountingAsset(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(assetId) &&
+                         isValidAccountingAsset(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'assetName', 'assetCategory', 'depreciationBlockCode', 'depreciationMethod',
+                           'registrationNumber', 'vehicleId', 'purchaseDate', 'putToUseDate',
+                           'purchaseCost', 'openingWdv', 'customRatePct', 'disposalDate', 'disposalProceeds',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(assetId);
+      }
+
+      match /accounting_reviews/{reviewId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reviewId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(reviewId) &&
+                         isValidAccountingReview(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(reviewId) &&
+                         isValidAccountingReview(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'action', 'accountCode', 'creditAccountCode',
+                           'loanId', 'principalAmount', 'interestAmount', 'reason',
+                           'confirmedBy', 'confirmedAtMs', 'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reviewId);
+      }
+
+      match /accounting_journals/{journalId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(journalId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(journalId) &&
+                         isValidAccountingJournal(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /accounting_audit_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(logId) &&
+                         isValidAccountingAuditLog(incoming(), userId) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if false;
       }
     }
   }
