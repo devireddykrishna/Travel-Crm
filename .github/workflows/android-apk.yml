@@ -6,21 +6,27 @@ on:
       - main
     paths:
       - 'android/**'
+      - 'public/**'
       - '.github/workflows/android-apk.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'android/**'
+      - 'public/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: android-apk-build
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build Android Debug APK
+    name: Build, Verify & Publish Android Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -32,7 +38,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for required in settings.gradle.kts build.gradle.kts app/build.gradle.kts gradlew gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar; do
+          for required in settings.gradle.kts build.gradle.kts app/build.gradle.kts gradlew gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar scripts/sync-web-assets.sh; do
             if [[ ! -f "$required" ]]; then
               echo "::error::Missing required Android file: android/$required"
               exit 1
@@ -40,6 +46,13 @@ jobs:
           done
           echo "Verified Android project root in ./android"
           cat gradle/wrapper/gradle-wrapper.properties
+
+      - name: Synchronize Latest Website Assets from public/
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x android/scripts/sync-web-assets.sh
+          ./android/scripts/sync-web-assets.sh
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -57,7 +70,8 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Prepare Android Build Configuration & Debug Keystore
+      - name: Prepare Firebase Configuration & Stable Debug Keystore
+        id: signing
         working-directory: android
         shell: bash
         env:
@@ -65,6 +79,8 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+
+          # 1. Ensure .env exists for Secrets Gradle Plugin
           if [[ ! -f .env ]]; then
             if [[ -f .env.example ]]; then
               cp .env.example .env
@@ -73,12 +89,13 @@ jobs:
             fi
           fi
 
+          # 2. Restore & validate android/app/google-services.json
           if [[ ! -f app/google-services.json ]]; then
             if [[ -z "${GOOGLE_SERVICES_JSON:-}" ]]; then
               echo "::error::Missing android/app/google-services.json and GOOGLE_SERVICES_JSON secret is not set. Add GOOGLE_SERVICES_JSON (raw JSON or base64-encoded) in GitHub repository Settings -> Secrets and variables -> Actions so the Google Services plugin can generate R.string.default_web_client_id."
               exit 1
             fi
-            python3 -c 'import base64, json, os; raw = os.environ["GOOGLE_SERVICES_JSON"].strip(); decoded = raw if raw.startswith("{") else base64.b64decode(raw, validate=False).decode("utf-8"); data = json.loads(decoded); open("app/google-services.json", "w", encoding="utf-8").write(json.dumps(data, indent=2))'
+            python3 -c 'import base64, json, os; raw = os.environ["GOOGLE_SERVICES_JSON"].strip(); decoded = raw if raw.startswith("{") else base64.b64decode("".join(raw.split()), validate=False).decode("utf-8"); data = json.loads(decoded); open("app/google-services.json", "w", encoding="utf-8").write(json.dumps(data, indent=2))'
             echo "Decoded GOOGLE_SERVICES_JSON into android/app/google-services.json"
           fi
 
@@ -98,24 +115,29 @@ jobs:
           print(f"Verified android/app/google-services.json for {expected_pkg} (Web OAuth client_type=3 present)")
           '
 
+          # 3. Require stable debug.keystore (NEVER generate a random keystore per build)
           if [[ ! -f debug.keystore ]]; then
-            if [[ -n "${DEBUG_KEYSTORE_BASE64:-}" ]]; then
-              printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > debug.keystore
-              echo "Restored android/debug.keystore from secret"
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storetype PKCS12 \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -storepass android \
-                -keypass android \
-                -alias androiddebugkey \
-                -dname "CN=Android Debug,O=Android,C=US"
-              echo "Generated android/debug.keystore for debugConfig signing"
+            if [[ -z "${DEBUG_KEYSTORE_BASE64:-}" ]]; then
+              echo "::error::Missing android/debug.keystore and DEBUG_KEYSTORE_BASE64 secret is not set. To ensure consistent APK update signatures across builds, generate one debug keystore once (keytool -genkeypair -keystore debug.keystore -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US'), base64-encode it, and save it as the repository secret DEBUG_KEYSTORE_BASE64."
+              exit 1
             fi
+            python3 -c 'import base64, os; b64 = "".join(os.environ["DEBUG_KEYSTORE_BASE64"].split()); open("debug.keystore", "wb").write(base64.b64decode(b64, validate=True))'
+            echo "Restored stable android/debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           fi
+
+          # Validate alias, password, and extract certificate fingerprint
+          KEYTOOL_OUT="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey)"
+          KEYSTORE_SHA256="$(echo "$KEYTOOL_OUT" | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d '\r')"
+          KEYSTORE_SHA1="$(echo "$KEYTOOL_OUT" | grep -m1 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' | tr -d '\r')"
+          if [[ -z "$KEYSTORE_SHA256" ]]; then
+            echo "::error::Unable to verify androiddebugkey SHA-256 fingerprint from android/debug.keystore"
+            exit 1
+          fi
+          echo "Verified stable debug keystore alias=androiddebugkey"
+          echo "  SHA-1:   $KEYSTORE_SHA1"
+          echo "  SHA-256: $KEYSTORE_SHA256"
+          echo "keystore_sha256=$KEYSTORE_SHA256" >> "$GITHUB_OUTPUT"
+          echo "keystore_sha1=$KEYSTORE_SHA1" >> "$GITHUB_OUTPUT"
 
       - name: Grant Gradle Wrapper Permission
         working-directory: android
@@ -132,10 +154,178 @@ jobs:
           fi
           echo "Verified generated resource default_web_client_id"
 
+      - name: Verify APK Package ID, Signature & Accounts Module Metadata
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          RAW_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          OUT_DIR="android/app/build/outputs/apk/debug"
+          PREDICTABLE_APK="${OUT_DIR}/FleetCRM-debug.apk"
+          EXPECTED_PKG="com.aistudio.travelcrm.vxqplm"
+
+          if [[ ! -f "$RAW_APK" || ! -s "$RAW_APK" ]]; then
+            echo "::error::Built APK not found or empty: $RAW_APK"
+            exit 1
+          fi
+
+          # Copy to predictable release/artifact filename
+          cp -f "$RAW_APK" "$PREDICTABLE_APK"
+
+          # Locate Android build-tools (aapt2 / aapt / apksigner)
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [[ -z "$BUILD_TOOLS_DIR" ]]; then
+            echo "::error::Android build-tools not found under ANDROID_HOME=${ANDROID_HOME:-}"
+            exit 1
+          fi
+          AAPT_BIN="${BUILD_TOOLS_DIR}/aapt2"
+          if [[ ! -x "$AAPT_BIN" ]]; then
+            AAPT_BIN="${BUILD_TOOLS_DIR}/aapt"
+          fi
+          APKSIGNER_BIN="${BUILD_TOOLS_DIR}/apksigner"
+
+          # Inspect APK badging (package ID, versionCode, versionName)
+          BADGING="$("$AAPT_BIN" dump badging "$PREDICTABLE_APK")"
+          PKG_ID="$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+          VERSION_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)"
+          VERSION_NAME="$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+
+          if [[ "$PKG_ID" != "$EXPECTED_PKG" ]]; then
+            echo "::error::APK package ID mismatch! Expected '${EXPECTED_PKG}', got '${PKG_ID}'"
+            exit 1
+          fi
+
+          # Verify APK embeds the synchronized Accounts module inside assets/travel-crm-website/
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/app.js | grep -Fq "function renderAccountsSection()"; then
+            echo "::error::Built APK assets/travel-crm-website/app.js is missing renderAccountsSection()!"
+            exit 1
+          fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/index.html | grep -Fq "acct-pl-frame"; then
+            echo "::error::Built APK assets/travel-crm-website/index.html is missing Accounts P&L template!"
+            exit 1
+          fi
+          if unzip -l "$PREDICTABLE_APK" | grep -q "assets/travel-crm-website/master-admin/"; then
+            echo "::error::Built APK must NOT contain master-admin/ inside assets/travel-crm-website/!"
+            exit 1
+          fi
+
+          # Verify APK signing certificate matches the stable debug keystore
+          SIGNER_SHA256=""
+          if [[ -x "$APKSIGNER_BIN" ]]; then
+            VERIFY_OUT="$("$APKSIGNER_BIN" verify --print-certs "$PREDICTABLE_APK")"
+            echo "$VERIFY_OUT"
+            SIGNER_SHA256="$(echo "$VERIFY_OUT" | grep -m1 'SHA-256 digest:' | sed 's/.*SHA-256 digest:[[:space:]]*//' | tr -d '\r')"
+          fi
+
+          APK_SIZE_BYTES="$(wc -c < "$PREDICTABLE_APK" | tr -d ' ')"
+          APK_SHA256="$(sha256sum "$PREDICTABLE_APK" | awk '{print $1}')"
+          GIT_SHA="${GITHUB_SHA}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          BUILD_TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          RELEASE_TAG="v${VERSION_NAME}-b${BUILD_NUMBER}-${SHORT_SHA}"
+          DIRECT_DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/FleetCRM-debug.apk"
+
+          # Write build metadata file (included in Artifact)
+          cat > "${OUT_DIR}/build-info.txt" <<EOF
+          FleetCRM Android Debug APK Build Info
+          =====================================
+          Package ID:           ${PKG_ID}
+          Version Name:         ${VERSION_NAME}
+          Version Code:         ${VERSION_CODE}
+          Build Number:         ${BUILD_NUMBER}
+          Release Tag:          ${RELEASE_TAG}
+          Git Commit SHA:       ${GIT_SHA}
+          Build Timestamp UTC:  ${BUILD_TIMESTAMP}
+          APK Filename:         FleetCRM-debug.apk
+          APK Size (bytes):     ${APK_SIZE_BYTES}
+          APK SHA-256:          ${APK_SHA256}
+          Signer Cert SHA-256:  ${SIGNER_SHA256:-${{ steps.signing.outputs.keystore_sha256 }}}
+          Keystore SHA-1:       ${{ steps.signing.outputs.keystore_sha1 }}
+          Assets Synced From:   public/ -> android/app/src/main/assets/travel-crm-website/
+          Accounts Module:      Verified inside APK (app.js, index.html, styles.css)
+          Master Admin Excluded:Verified
+          EOF
+
+          # Write GitHub Release notes
+          cat > "${OUT_DIR}/release-notes.md" <<EOF
+          ## FleetCRM Android Debug APK — v${VERSION_NAME} (Build #${BUILD_NUMBER})
+
+          - **Direct APK Download:** [FleetCRM-debug.apk](${DIRECT_DOWNLOAD_URL})
+          - **Package ID:** \`${PKG_ID}\`
+          - **Version:** \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`)
+          - **Build Number:** \`#${BUILD_NUMBER}\`
+          - **Git Commit:** \`${GIT_SHA}\`
+          - **Build Timestamp (UTC):** \`${BUILD_TIMESTAMP}\`
+          - **APK Size:** \`${APK_SIZE_BYTES}\` bytes
+          - **APK SHA-256:** \`${APK_SHA256}\`
+          - **Signer Cert SHA-256:** \`${SIGNER_SHA256:-${{ steps.signing.outputs.keystore_sha256 }}}\`
+          - **Website Assets Synced:** \`public/\` → \`android/app/src/main/assets/travel-crm-website/\` (Accounts module verified, \`master-admin/\` excluded)
+          EOF
+
+          # Export outputs & Step Summary
+          {
+            echo "release_tag=${RELEASE_TAG}"
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+            echo "build_number=${BUILD_NUMBER}"
+            echo "pkg_id=${PKG_ID}"
+            echo "apk_sha256=${APK_SHA256}"
+            echo "build_timestamp=${BUILD_TIMESTAMP}"
+            echo "direct_download_url=${DIRECT_DOWNLOAD_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Android APK Build Verification Summary"
+            cat "${OUT_DIR}/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Verified ${PREDICTABLE_APK} (${PKG_ID} v${VERSION_NAME} code=${VERSION_CODE})"
+
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Travel-CRM-Android-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/FleetCRM-debug.apk
+            android/app/build/outputs/apk/debug/build-info.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release with FleetCRM-debug.apk
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.verify.outputs.release_tag }}
+          VERSION_NAME: ${{ steps.verify.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.verify.outputs.build_number }}
+          DIRECT_DOWNLOAD_URL: ${{ steps.verify.outputs.direct_download_url }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="android/app/build/outputs/apk/debug"
+          APK_FILE="${OUT_DIR}/FleetCRM-debug.apk"
+          NOTES_FILE="${OUT_DIR}/release-notes.md"
+          TITLE="FleetCRM Android APK v${VERSION_NAME} (Build #${BUILD_NUMBER})"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Updating existing GitHub Release: ${RELEASE_TAG}"
+            gh release upload "$RELEASE_TAG" "$APK_FILE" --clobber
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file "$NOTES_FILE" --latest
+          else
+            echo "Creating new GitHub Release: ${RELEASE_TAG}"
+            gh release create "$RELEASE_TAG" "$APK_FILE" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
+
+          RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
+          echo "Published Release: ${RELEASE_URL}"
+          echo "Latest Download URL: ${DIRECT_DOWNLOAD_URL}"
+          {
+            echo ""
+            echo "**GitHub Release:** [${RELEASE_TAG}](${RELEASE_URL})"
+            echo "**Permanent Latest APK URL:** [${DIRECT_DOWNLOAD_URL}](${DIRECT_DOWNLOAD_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"

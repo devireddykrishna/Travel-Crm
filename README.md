@@ -29,16 +29,20 @@
 
 ## 📲 Android APK Download Instructions
 
-GitHub Actions automatically builds the Android Debug APK (`:app:assembleDebug`) and uploads it as a downloadable **Workflow Artifact** named **`Travel-CRM-Android-APK`** (retained for **30 days**; GitHub Releases are not configured separately in `android-apk.yml`).
+GitHub Actions automatically synchronizes the latest tenant website from `public/` into `android/app/src/main/assets/travel-crm-website/` (excluding `master-admin/` and design screenshots), builds the verified Android Debug APK (`:app:assembleDebug`), uploads it as a **Workflow Artifact** (`Travel-CRM-Android-APK`, retained for 30 days), and publishes a **GitHub Release** with the predictable filename **`FleetCRM-debug.apk`**.
 
-### How to Download the Latest Successful APK
+- **Direct Latest APK Download (GitHub Release):**
+  👉 **[Download Latest FleetCRM-debug.apk](https://github.com/devireddykrishna/Travel-Crm/releases/latest/download/FleetCRM-debug.apk)**
+- **All Android APK Releases:**
+  👉 **[View GitHub Releases](https://github.com/devireddykrishna/Travel-Crm/releases)**
+- **Build History & Complete Logs:**
+  👉 **[View Android APK Build History & Logs](https://github.com/devireddykrishna/Travel-Crm/actions/workflows/android-apk.yml)**
+
+### Alternative: Download from GitHub Actions Artifact
 1. Open the **[Android APK Build Workflow](https://github.com/devireddykrishna/Travel-Crm/actions/workflows/android-apk.yml)**.
 2. Click the latest workflow run marked with a **green checkmark** (`Build Travel CRM Android APK`).
 3. Scroll down to the **Artifacts** section at the bottom of the run summary.
-4. Click **`Travel-CRM-Android-APK`** to download the ZIP archive, extract `app-debug.apk`, and install it on your Android device.
-
-- **Build History & Complete Logs:**
-  👉 **[View Android APK Build History & Logs](https://github.com/devireddykrishna/Travel-Crm/actions/workflows/android-apk.yml)**
+4. Click **`Travel-CRM-Android-APK`** to download the ZIP archive, extract `FleetCRM-debug.apk`, and install it on your Android device.
 
 ---
 
@@ -99,6 +103,6 @@ Both the Tenant Web Portal (`public/firebase-sync.js`, `public/sync-core.js`) an
 
 ### Android Debug APK Build (GitHub Actions)
 1. Ensure the repository secret **`GOOGLE_SERVICES_JSON`** is configured under **Settings → Secrets and variables → Actions** with the Firebase Android configuration for `com.aistudio.travelcrm.vxqplm` (including the Web OAuth client `client_type: 3` for `R.string.default_web_client_id`).
-2. Optionally set **`DEBUG_KEYSTORE_BASE64`** if you require a consistent debug signing key across builds (otherwise a debug keystore is generated automatically during CI).
-3. Any push or pull request to `main` affecting `android/**` or `.github/workflows/android-apk.yml` automatically runs **[Build Travel CRM Android APK](https://github.com/devireddykrishna/Travel-Crm/actions/workflows/android-apk.yml)** using `./gradlew :app:assembleDebug`.
+2. Ensure the repository secret **`DEBUG_KEYSTORE_BASE64`** is configured with a single base64-encoded `debug.keystore` (`alias: androiddebugkey`, `storepass: android`). The workflow enforces this stable signing key and refuses to generate random per-build keys so updates install cleanly without signature mismatches.
+3. Any push or pull request to `main` affecting `android/**`, `public/**`, or `.github/workflows/android-apk.yml` automatically runs **[Build Travel CRM Android APK](https://github.com/devireddykrishna/Travel-Crm/actions/workflows/android-apk.yml)**: it runs `android/scripts/sync-web-assets.sh`, builds `./gradlew :app:assembleDebug`, verifies package ID `com.aistudio.travelcrm.vxqplm` and the Accounts module, uploads `FleetCRM-debug.apk` as an Artifact, and publishes the latest GitHub Release (on `push` / `workflow_dispatch`).
 4. To build manually at any time, open the workflow page and click **Run workflow**.
