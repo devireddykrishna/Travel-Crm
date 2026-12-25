@@ -2077,8 +2077,9 @@ function renderCloudSyncStatusBadge() {
   if (!isCloud) {
     slot.innerHTML = `
       <button type="button" id="cloud-sync-connect-pill" onclick="connectGoogleCloudSyncFromApp()" title="Sign in with Google to enable real-time two-way sync with Android" style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid #F59E0B; background:#FFFBEB; color:#B45309; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
-        <span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
-        <span>Local Only &bull; Enable Cloud Sync</span>
+        <span class="sync-pill-dot" style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
+        <span class="sync-pill-desktop-label">Local Only &bull; Enable Cloud Sync</span>
+        <span class="sync-pill-mobile-label">Sync Cloud</span>
       </button>
     `;
     return;
@@ -3254,6 +3255,12 @@ function renderSidebar() {
       </div>
     `
     : '';
+  const mobileLogoutHtml = `
+    <button type="button" class="sidebar-mobile-logout-btn" onclick="signOutAccount()">
+      <span>&#8618;</span>
+      <span>Sign Out</span>
+    </button>
+  `;
   nav.innerHTML = companyBrandHtml + SECTIONS.map((sec, idx) => {
     const isSelected = state.selectedSection === sec.id || (sec.id === 'SYSTEM_SETTINGS' && state.selectedSection === 'USER_ROLES');
     let badge = '';
@@ -3270,7 +3277,7 @@ function renderSidebar() {
       </button>
       ${idx < SECTIONS.length - 1 && !isSelected ? '<div class="sidebar-divider"></div>' : ''}
     `;
-  }).join('');
+  }).join('') + mobileLogoutHtml;
 }
 
 function renderModuleHeader(title, actionLabel, onActionClickJs) {
@@ -3316,27 +3323,80 @@ function renderDashboardSection() {
   const netProfit = dashSummary.netProfit;
 
   const kpis = [
-    { title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS', grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;' },
-    { title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
-    { title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#128822,#28BC29,#3BD52A)', icon: '&#9989;' },
-    { title: 'Canceled Trips', value: canceledTripsCount, sub: 'Cancelled bookings', badge: 'Canceled →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#C8194E,#EE426B,#FF6E8E)', icon: '&#10060;' },
-    { title: 'Total Drivers', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#5A14D1,#833CE2,#A265F2)', icon: '&#129706;' },
-    { title: 'Total Vehicles', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#E56700,#F69608,#FFC115)', icon: '&#128663;' },
-    { title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#007590,#00A8C6,#05D2E8)', icon: '&#128101;' },
-    { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
-    { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
-    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
-    { title: 'Net Proft', value: formatInr(netProfit), sub: 'After all expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
-    { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
+    {
+      title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS',
+      grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;',
+      mBg: '#FEF7E0', mColor: '#B45309',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="5.6" y1="5.6" x2="9.2" y2="9.2"/><line x1="14.8" y1="14.8" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="14.8" y2="9.2"/><line x1="9.2" y1="14.8" x2="5.6" y2="18.4"/></svg>'
+    },
+    {
+      title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#0058DF,#008BF8,#29B6F6)', icon: '&#128197;',
+      mBg: '#EAF4FF', mColor: '#0A66EE',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M5 3.5a.5.5 0 0 1 .8-.4l1.7 1.3 1.5-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.6-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.7-1.3a.5.5 0 0 1 .8.4v17a.5.5 0 0 1-.8.4l-1.7-1.3-1.5 1.3a.5.5 0 0 1-.7 0l-1.5-1.3-1.6 1.3a.5.5 0 0 1-.7 0L7.5 19.6 5.8 20.9a.5.5 0 0 1-.8-.4v-17Zm3.5 4.5h7v1.8h-7V8Zm0 3.3h7v1.8h-7v-1.8Zm0 3.3h5v1.8h-5v-1.8Z"/></svg>'
+    },
+    {
+      title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#128822,#28BC29,#4ADE80)', icon: '&#9989;',
+      mBg: '#ECFDF3', mColor: '#16A34A',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M7.6 12.4l2.9 2.9 5.9-6.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    },
+    {
+      title: 'Canceled Trips', value: canceledTripsCount, sub: 'Cancelled bookings', badge: 'Canceled →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#C8194E,#EE426B,#FB7185)', icon: '&#10060;',
+      mBg: '#FFF1F2', mColor: '#DC2626',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>'
+    },
+    { title: 'Total Drivers', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#5A14D1,#833CE2,#A265F2)', icon: '&#129706;', mobileHide: true },
+    { title: 'Total Vehicles', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#E56700,#F69608,#FFC115)', icon: '&#128663;', mobileHide: true },
+    {
+      title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS',
+      grad: 'linear-gradient(135deg,#007590,#00A8C6,#22D3EE)', icon: '&#128101;',
+      mBg: '#ECFEFF', mColor: '#0E7490',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="9.2" cy="8.5" r="3.1"/><path d="M3.2 18.2c0-2.9 2.7-4.9 6-4.9s6 2 6 4.9v.8h-12v-.8Z"/><circle cx="16.4" cy="9.4" r="2.4"/><path d="M16.2 13.7c2.7 0 4.6 1.5 4.6 3.8v1.5h-4.1c0-2-.5-3.7-1.6-5.2.3-.1.7-.1 1.1-.1Z"/></svg>'
+    },
+    {
+      title: 'Todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#005AE0,#0099F7,#38BDF8)', icon: '&#128176;',
+      mBg: '#EAF5FF', mColor: '#0A66EE',
+      mSvg: '<span style="font-size:23px; font-weight:900; line-height:1;">&#8377;</span>'
+    },
+    {
+      title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#6512D6,#9338EA,#C084FC)', icon: '&#128200;',
+      mBg: '#F3EEFF', mColor: '#7C3AED',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 16 9 10 13 14 21 6"/><polyline points="16 6 21 6 21 11"/></svg>'
+    },
+    {
+      title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS',
+      grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8A65)', icon: '&#9203;',
+      mBg: '#FEF7E0', mColor: '#D97706',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 22a2.2 2.2 0 0 0 2.15-1.7h-4.3A2.2 2.2 0 0 0 12 22Zm6.5-5.2V11c0-3.4-2-6.1-5.2-6.8V3.5a1.3 1.3 0 0 0-2.6 0v.7C7.5 4.9 5.5 7.6 5.5 11v5.8L4 18.3v.9h16v-.9l-1.5-1.5Z"/></svg>'
+    },
+    {
+      title: 'Net Profit', value: formatInr(netProfit), sub: 'After all expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#4ADE80)', icon: '&#128184;',
+      mBg: '#ECFDF5', mColor: '#059669',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 16 9 10 13 14 21 6"/><polyline points="16 6 21 6 21 11"/></svg>'
+    },
+    {
+      title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX',
+      grad: 'linear-gradient(135deg,#158228,#2AB034,#4ADE80)', icon: '&#37;',
+      mBg: '#ECFDF3', mColor: '#158228',
+      mSvg: '<span style="font-size:21px; font-weight:900; line-height:1;">&#37;</span>'
+    }
   ];
 
   const kpiCardsHtml = kpis.map(k => `
-    <div class="kpi-wave-card" style="background:${k.grad};" onclick="selectSection('${k.section}')">
+    <div class="kpi-wave-card ${k.mobileHide ? 'kpi-mobile-hide' : ''}" style="background:${k.grad};" onclick="selectSection('${k.section}')">
       <div class="kpi-card-top">
         <span class="kpi-card-title">${k.title}</span>
         <span class="kpi-icon-badge" style="color:#0A66EE;">${k.icon}</span>
       </div>
-      <div class="kpi-card-value">${k.value}</div>
+      <div class="kpi-card-value-row">
+        <div class="kpi-card-value">${k.value}</div>
+        ${k.mSvg ? `<span class="kpi-mobile-icon-tile" style="background:${k.mBg}; color:${k.mColor};" aria-hidden="true">${k.mSvg}</span>` : ''}
+      </div>
       <div class="kpi-card-bottom">
         <span class="kpi-subtext">${k.sub}</span>
         <span class="kpi-pill">${k.badge}</span>

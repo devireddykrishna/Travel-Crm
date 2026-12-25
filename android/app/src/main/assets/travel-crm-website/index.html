@@ -8240,8 +8240,15 @@ body.desktop-webpage-mode .kpi-wave-card {
    ========================================================================== */
 .mobile-sidebar-backdrop,
 .mobile-sidebar-header,
-.mobile-header-logout-btn {
+.mobile-header-logout-btn,
+.kpi-mobile-icon-tile,
+.sync-pill-mobile-label,
+.sidebar-mobile-logout-btn {
   display: none;
+}
+
+.kpi-card-value-row {
+  display: block;
 }
 
 @media (max-width: 900px) {
@@ -8250,6 +8257,7 @@ body.desktop-webpage-mode .kpi-wave-card {
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    background: linear-gradient(180deg, #F6F9FF 0%, #F4F7FF 80%, #E6EEFF 93%, #E0DBFF 100%);
   }
 
   body:not(.desktop-webpage-mode).mobile-drawer-open {
@@ -8271,7 +8279,7 @@ body.desktop-webpage-mode .kpi-wave-card {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 268px !important;
+    width: 272px !important;
     min-width: 0 !important;
     max-width: 82vw !important;
     height: 100vh;
@@ -8331,11 +8339,28 @@ body.desktop-webpage-mode .kpi-wave-card {
   }
 
   body:not(.desktop-webpage-mode) .crm-sidebar .sidebar-nav-item {
-    min-height: 40px;
+    min-height: 42px;
     padding: 8px 11px;
     font-size: 13.5px;
     white-space: normal;
     line-height: 1.25;
+  }
+
+  body:not(.desktop-webpage-mode) .sidebar-mobile-logout-btn {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(252, 165, 165, 0.55);
+    background: rgba(220, 38, 38, 0.22);
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
   }
 
   /* Main content uses 100% of phone screen width starting at left edge */
@@ -8345,7 +8370,8 @@ body.desktop-webpage-mode .kpi-wave-card {
     min-width: 0 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
-    padding: 10px 12px 32px !important;
+    padding: 12px 14px 28px !important;
+    background: linear-gradient(180deg, #F6F9FF 0%, #F4F7FF 80%, #E6EEFF 93%, #E0DBFF 100%) !important;
     overflow-x: hidden;
   }
 
@@ -8358,113 +8384,201 @@ body.desktop-webpage-mode .kpi-wave-card {
     padding: 0 !important;
   }
 
-  /* Header & Login/Logout Controls */
+  /* Header matching Android screenshot: [≡] Dashboard View [● Sync Cloud] */
   body:not(.desktop-webpage-mode) .top-command-bar {
     display: flex !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
     width: 100% !important;
     max-width: 100% !important;
-    margin-bottom: 12px !important;
+    margin-bottom: 16px !important;
+    min-height: 48px;
   }
 
   body:not(.desktop-webpage-mode) .top-command-bar > div:first-child {
     flex: 1 1 auto;
     min-width: 0;
-    max-width: 100%;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
   }
 
   body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
+    flex: 0 0 auto;
+    display: flex !important;
+    align-items: center !important;
     gap: 6px !important;
-    flex-wrap: wrap !important;
-    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+  }
+
+  body:not(.desktop-webpage-mode) .blue-drawer-btn {
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 13px !important;
+    border: 1px solid rgba(147, 197, 253, 0.55) !important;
+    background: linear-gradient(135deg, #0058DF 0%, #0A66EE 55%, #0EA5E9 100%) !important;
+    box-shadow: 0 4px 12px rgba(0, 88, 223, 0.28) !important;
+    font-size: 20px !important;
+    flex-shrink: 0 !important;
   }
 
   body:not(.desktop-webpage-mode) .dashboard-main-title {
-    font-size: 19px !important;
-    line-height: 1.2 !important;
+    font-size: 21px !important;
+    font-weight: 800 !important;
+    line-height: 1.15 !important;
+    color: #0F172A !important;
     min-width: 0;
-    word-break: break-word;
+    margin: 0 !important;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   body:not(.desktop-webpage-mode) .dashboard-view-company-pill {
-    display: inline-block !important;
-    margin-left: 0 !important;
-    margin-top: 3px !important;
-    font-size: 11.5px !important;
-    padding: 2px 9px !important;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none !important;
   }
 
-  body:not(.desktop-webpage-mode) #cloud-sync-status-slot {
-    max-width: 100%;
-    min-width: 0;
+  body:not(.desktop-webpage-mode) .sync-pill-desktop-label {
+    display: none !important;
+  }
+
+  body:not(.desktop-webpage-mode) .sync-pill-mobile-label {
+    display: inline !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill,
+  body:not(.desktop-webpage-mode) #cloud-sync-live-pill {
+    padding: 7px 12px !important;
+    border-width: 1.5px !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+    gap: 6px !important;
+    border-radius: 999px !important;
   }
 
   body:not(.desktop-webpage-mode) #cloud-sync-connect-pill {
-    white-space: normal !important;
-    text-align: left;
-    font-size: 11px !important;
-    padding: 5px 9px !important;
-    line-height: 1.2;
-    max-width: 100%;
+    border-color: #D97706 !important;
+    background: #FFFBEB !important;
+    color: #B45309 !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill .sync-pill-dot {
+    background: #D97706 !important;
   }
 
   body:not(.desktop-webpage-mode) .mobile-header-logout-btn {
-    display: inline-flex !important;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 6px 11px;
-    border-radius: 999px;
-    border: 1px solid #FCA5A5;
-    background: #FEF2F2;
-    color: #B91C1C;
-    font-size: 11.5px;
-    font-weight: 800;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
+    display: none !important;
   }
 
-  /* Dashboard KPI cards: 2 cols on tablet portrait */
+  /* EXACT 2-Column Mobile KPI Grid (5 rows x 2 cols = 10 cards) */
   body:not(.desktop-webpage-mode) .kpi-grid {
+    display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 13px !important;
     width: 100% !important;
-    margin-bottom: 14px !important;
+    margin-bottom: 18px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-mobile-hide {
+    display: none !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-wave-card {
+    position: relative;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    min-height: 116px !important;
-    padding: 13px 14px !important;
-    border-radius: 16px !important;
+    min-height: 136px !important;
+    padding: 15px 14px 14px !important;
+    border-radius: 20px !important;
+    border: none !important;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.13) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    overflow: hidden !important;
+  }
+
+  /* Soft curved diagonal wave sheen layers matching screenshot */
+  body:not(.desktop-webpage-mode) .kpi-wave-card::before {
+    content: '';
+    position: absolute;
+    left: -18%;
+    bottom: -36%;
+    width: 138%;
+    height: 92%;
+    background: rgba(255, 255, 255, 0.11);
+    border-radius: 50%;
+    transform: rotate(-18deg);
+    pointer-events: none;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-wave-card::after {
+    content: '';
+    position: absolute;
+    right: -28%;
+    bottom: -48%;
+    width: 112%;
+    height: 82%;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-top {
+    position: relative;
+    z-index: 2;
+    align-items: flex-start !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-card-title {
-    font-size: 13px;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    line-height: 1.18 !important;
+    color: #FFFFFF !important;
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-icon-badge,
+  body:not(.desktop-webpage-mode) .kpi-card-bottom {
+    display: none !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-value-row {
+    position: relative;
+    z-index: 2;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px;
+    margin-top: 10px;
   }
 
   body:not(.desktop-webpage-mode) .kpi-card-value {
-    font-size: 21px;
-    margin: 5px 0;
+    font-size: clamp(20px, 6.4vw, 27px) !important;
+    font-weight: 900 !important;
+    line-height: 1.05 !important;
+    color: #FFFFFF !important;
+    margin: 0 !important;
+    min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  body:not(.desktop-webpage-mode) .kpi-card-bottom {
-    flex-wrap: wrap;
-    gap: 6px;
+  body:not(.desktop-webpage-mode) .kpi-mobile-icon-tile {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 13px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+    flex-shrink: 0;
   }
 
   /* Prevent fixed min-width elements inside modules from pushing viewport wide */
@@ -8529,27 +8643,56 @@ body.desktop-webpage-mode .kpi-wave-card {
   }
 }
 
-@media (max-width: 520px) {
-  /* Android phones (360px, 393px, 412px): stack KPI cards vertically full-width */
+@media (max-width: 390px) {
+  /* Extra-tight tuning for 360px phones while keeping exact 2-column screenshot grid */
+  body:not(.desktop-webpage-mode) .crm-main {
+    padding: 10px 10px 26px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .blue-drawer-btn {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 12px !important;
+    font-size: 18px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .dashboard-main-title {
+    font-size: 18.5px !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill,
+  body:not(.desktop-webpage-mode) #cloud-sync-live-pill {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+  }
+
   body:not(.desktop-webpage-mode) .kpi-grid {
-    grid-template-columns: 1fr !important;
     gap: 10px !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-wave-card {
-    min-height: 108px !important;
-    padding: 13px 15px !important;
+    min-height: 126px !important;
+    padding: 13px 12px 12px !important;
+    border-radius: 18px !important;
   }
 
-  body:not(.desktop-webpage-mode) .crm-main {
-    padding: 9px 10px 28px !important;
+  body:not(.desktop-webpage-mode) .kpi-card-title {
+    font-size: 14.5px !important;
   }
 
-  body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
-    width: 100%;
-    justify-content: space-between !important;
+  body:not(.desktop-webpage-mode) .kpi-card-value {
+    font-size: clamp(18px, 6vw, 24px) !important;
   }
 
+  body:not(.desktop-webpage-mode) .kpi-mobile-icon-tile {
+    width: 39px;
+    height: 39px;
+    min-width: 39px;
+    border-radius: 11px;
+  }
+}
+
+@media (max-width: 520px) {
   body:not(.desktop-webpage-mode) .acct-pl-frame {
     padding: 10px 8px !important;
     border-width: 2px !important;
@@ -8906,7 +9049,7 @@ body.desktop-webpage-mode .kpi-wave-card {
         <!-- Top Command Header -->
         <header class="top-command-bar">
           <div style="display:flex; align-items:center; gap:10px;">
-            <button class="blue-drawer-btn" onclick="toggleMobileSidebar()" title="Open CRM Navigation Menu">&#9776;</button>
+            <button class="blue-drawer-btn" onclick="toggleMobileSidebar()" title="Open CRM Navigation Menu" aria-label="Open CRM Navigation Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></svg></button>
             <h1 id="dashboard-top-heading" class="dashboard-main-title">Dashboard View</h1>
           </div>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
@@ -11014,8 +11157,9 @@ function renderCloudSyncStatusBadge() {
   if (!isCloud) {
     slot.innerHTML = `
       <button type="button" id="cloud-sync-connect-pill" onclick="connectGoogleCloudSyncFromApp()" title="Sign in with Google to enable real-time two-way sync with Android" style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid #F59E0B; background:#FFFBEB; color:#B45309; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
-        <span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
-        <span>Local Only &bull; Enable Cloud Sync</span>
+        <span class="sync-pill-dot" style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
+        <span class="sync-pill-desktop-label">Local Only &bull; Enable Cloud Sync</span>
+        <span class="sync-pill-mobile-label">Sync Cloud</span>
       </button>
     `;
     return;
@@ -12191,6 +12335,12 @@ function renderSidebar() {
       </div>
     `
     : '';
+  const mobileLogoutHtml = `
+    <button type="button" class="sidebar-mobile-logout-btn" onclick="signOutAccount()">
+      <span>&#8618;</span>
+      <span>Sign Out</span>
+    </button>
+  `;
   nav.innerHTML = companyBrandHtml + SECTIONS.map((sec, idx) => {
     const isSelected = state.selectedSection === sec.id || (sec.id === 'SYSTEM_SETTINGS' && state.selectedSection === 'USER_ROLES');
     let badge = '';
@@ -12207,7 +12357,7 @@ function renderSidebar() {
       </button>
       ${idx < SECTIONS.length - 1 && !isSelected ? '<div class="sidebar-divider"></div>' : ''}
     `;
-  }).join('');
+  }).join('') + mobileLogoutHtml;
 }
 
 function renderModuleHeader(title, actionLabel, onActionClickJs) {
@@ -12253,27 +12403,80 @@ function renderDashboardSection() {
   const netProfit = dashSummary.netProfit;
 
   const kpis = [
-    { title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS', grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;' },
-    { title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
-    { title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#128822,#28BC29,#3BD52A)', icon: '&#9989;' },
-    { title: 'Canceled Trips', value: canceledTripsCount, sub: 'Cancelled bookings', badge: 'Canceled →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#C8194E,#EE426B,#FF6E8E)', icon: '&#10060;' },
-    { title: 'Total Drivers', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#5A14D1,#833CE2,#A265F2)', icon: '&#129706;' },
-    { title: 'Total Vehicles', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#E56700,#F69608,#FFC115)', icon: '&#128663;' },
-    { title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#007590,#00A8C6,#05D2E8)', icon: '&#128101;' },
-    { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
-    { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
-    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
-    { title: 'Net Proft', value: formatInr(netProfit), sub: 'After all expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
-    { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
+    {
+      title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS',
+      grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;',
+      mBg: '#FEF7E0', mColor: '#B45309',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="5.6" y1="5.6" x2="9.2" y2="9.2"/><line x1="14.8" y1="14.8" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="14.8" y2="9.2"/><line x1="9.2" y1="14.8" x2="5.6" y2="18.4"/></svg>'
+    },
+    {
+      title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#0058DF,#008BF8,#29B6F6)', icon: '&#128197;',
+      mBg: '#EAF4FF', mColor: '#0A66EE',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M5 3.5a.5.5 0 0 1 .8-.4l1.7 1.3 1.5-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.6-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.7-1.3a.5.5 0 0 1 .8.4v17a.5.5 0 0 1-.8.4l-1.7-1.3-1.5 1.3a.5.5 0 0 1-.7 0l-1.5-1.3-1.6 1.3a.5.5 0 0 1-.7 0L7.5 19.6 5.8 20.9a.5.5 0 0 1-.8-.4v-17Zm3.5 4.5h7v1.8h-7V8Zm0 3.3h7v1.8h-7v-1.8Zm0 3.3h5v1.8h-5v-1.8Z"/></svg>'
+    },
+    {
+      title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#128822,#28BC29,#4ADE80)', icon: '&#9989;',
+      mBg: '#ECFDF3', mColor: '#16A34A',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M7.6 12.4l2.9 2.9 5.9-6.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    },
+    {
+      title: 'Canceled Trips', value: canceledTripsCount, sub: 'Cancelled bookings', badge: 'Canceled →', section: 'BOOKING_HISTORY',
+      grad: 'linear-gradient(135deg,#C8194E,#EE426B,#FB7185)', icon: '&#10060;',
+      mBg: '#FFF1F2', mColor: '#DC2626',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/></svg>'
+    },
+    { title: 'Total Drivers', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#5A14D1,#833CE2,#A265F2)', icon: '&#129706;', mobileHide: true },
+    { title: 'Total Vehicles', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#E56700,#F69608,#FFC115)', icon: '&#128663;', mobileHide: true },
+    {
+      title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS',
+      grad: 'linear-gradient(135deg,#007590,#00A8C6,#22D3EE)', icon: '&#128101;',
+      mBg: '#ECFEFF', mColor: '#0E7490',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="9.2" cy="8.5" r="3.1"/><path d="M3.2 18.2c0-2.9 2.7-4.9 6-4.9s6 2 6 4.9v.8h-12v-.8Z"/><circle cx="16.4" cy="9.4" r="2.4"/><path d="M16.2 13.7c2.7 0 4.6 1.5 4.6 3.8v1.5h-4.1c0-2-.5-3.7-1.6-5.2.3-.1.7-.1 1.1-.1Z"/></svg>'
+    },
+    {
+      title: 'Todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#005AE0,#0099F7,#38BDF8)', icon: '&#128176;',
+      mBg: '#EAF5FF', mColor: '#0A66EE',
+      mSvg: '<span style="font-size:23px; font-weight:900; line-height:1;">&#8377;</span>'
+    },
+    {
+      title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#6512D6,#9338EA,#C084FC)', icon: '&#128200;',
+      mBg: '#F3EEFF', mColor: '#7C3AED',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 16 9 10 13 14 21 6"/><polyline points="16 6 21 6 21 11"/></svg>'
+    },
+    {
+      title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS',
+      grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8A65)', icon: '&#9203;',
+      mBg: '#FEF7E0', mColor: '#D97706',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 22a2.2 2.2 0 0 0 2.15-1.7h-4.3A2.2 2.2 0 0 0 12 22Zm6.5-5.2V11c0-3.4-2-6.1-5.2-6.8V3.5a1.3 1.3 0 0 0-2.6 0v.7C7.5 4.9 5.5 7.6 5.5 11v5.8L4 18.3v.9h16v-.9l-1.5-1.5Z"/></svg>'
+    },
+    {
+      title: 'Net Profit', value: formatInr(netProfit), sub: 'After all expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT',
+      grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#4ADE80)', icon: '&#128184;',
+      mBg: '#ECFDF5', mColor: '#059669',
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 16 9 10 13 14 21 6"/><polyline points="16 6 21 6 21 11"/></svg>'
+    },
+    {
+      title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX',
+      grad: 'linear-gradient(135deg,#158228,#2AB034,#4ADE80)', icon: '&#37;',
+      mBg: '#ECFDF3', mColor: '#158228',
+      mSvg: '<span style="font-size:21px; font-weight:900; line-height:1;">&#37;</span>'
+    }
   ];
 
   const kpiCardsHtml = kpis.map(k => `
-    <div class="kpi-wave-card" style="background:${k.grad};" onclick="selectSection('${k.section}')">
+    <div class="kpi-wave-card ${k.mobileHide ? 'kpi-mobile-hide' : ''}" style="background:${k.grad};" onclick="selectSection('${k.section}')">
       <div class="kpi-card-top">
         <span class="kpi-card-title">${k.title}</span>
         <span class="kpi-icon-badge" style="color:#0A66EE;">${k.icon}</span>
       </div>
-      <div class="kpi-card-value">${k.value}</div>
+      <div class="kpi-card-value-row">
+        <div class="kpi-card-value">${k.value}</div>
+        ${k.mSvg ? `<span class="kpi-mobile-icon-tile" style="background:${k.mBg}; color:${k.mColor};" aria-hidden="true">${k.mSvg}</span>` : ''}
+      </div>
       <div class="kpi-card-bottom">
         <span class="kpi-subtext">${k.sub}</span>
         <span class="kpi-pill">${k.badge}</span>

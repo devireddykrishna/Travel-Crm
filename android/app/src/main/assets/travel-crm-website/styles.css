@@ -8232,8 +8232,15 @@ body.desktop-webpage-mode .kpi-wave-card {
    ========================================================================== */
 .mobile-sidebar-backdrop,
 .mobile-sidebar-header,
-.mobile-header-logout-btn {
+.mobile-header-logout-btn,
+.kpi-mobile-icon-tile,
+.sync-pill-mobile-label,
+.sidebar-mobile-logout-btn {
   display: none;
+}
+
+.kpi-card-value-row {
+  display: block;
 }
 
 @media (max-width: 900px) {
@@ -8242,6 +8249,7 @@ body.desktop-webpage-mode .kpi-wave-card {
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    background: linear-gradient(180deg, #F6F9FF 0%, #F4F7FF 80%, #E6EEFF 93%, #E0DBFF 100%);
   }
 
   body:not(.desktop-webpage-mode).mobile-drawer-open {
@@ -8263,7 +8271,7 @@ body.desktop-webpage-mode .kpi-wave-card {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 268px !important;
+    width: 272px !important;
     min-width: 0 !important;
     max-width: 82vw !important;
     height: 100vh;
@@ -8323,11 +8331,28 @@ body.desktop-webpage-mode .kpi-wave-card {
   }
 
   body:not(.desktop-webpage-mode) .crm-sidebar .sidebar-nav-item {
-    min-height: 40px;
+    min-height: 42px;
     padding: 8px 11px;
     font-size: 13.5px;
     white-space: normal;
     line-height: 1.25;
+  }
+
+  body:not(.desktop-webpage-mode) .sidebar-mobile-logout-btn {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(252, 165, 165, 0.55);
+    background: rgba(220, 38, 38, 0.22);
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
   }
 
   /* Main content uses 100% of phone screen width starting at left edge */
@@ -8337,7 +8362,8 @@ body.desktop-webpage-mode .kpi-wave-card {
     min-width: 0 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
-    padding: 10px 12px 32px !important;
+    padding: 12px 14px 28px !important;
+    background: linear-gradient(180deg, #F6F9FF 0%, #F4F7FF 80%, #E6EEFF 93%, #E0DBFF 100%) !important;
     overflow-x: hidden;
   }
 
@@ -8350,113 +8376,201 @@ body.desktop-webpage-mode .kpi-wave-card {
     padding: 0 !important;
   }
 
-  /* Header & Login/Logout Controls */
+  /* Header matching Android screenshot: [≡] Dashboard View [● Sync Cloud] */
   body:not(.desktop-webpage-mode) .top-command-bar {
     display: flex !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
     width: 100% !important;
     max-width: 100% !important;
-    margin-bottom: 12px !important;
+    margin-bottom: 16px !important;
+    min-height: 48px;
   }
 
   body:not(.desktop-webpage-mode) .top-command-bar > div:first-child {
     flex: 1 1 auto;
     min-width: 0;
-    max-width: 100%;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
   }
 
   body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
+    flex: 0 0 auto;
+    display: flex !important;
+    align-items: center !important;
     gap: 6px !important;
-    flex-wrap: wrap !important;
-    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+  }
+
+  body:not(.desktop-webpage-mode) .blue-drawer-btn {
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 13px !important;
+    border: 1px solid rgba(147, 197, 253, 0.55) !important;
+    background: linear-gradient(135deg, #0058DF 0%, #0A66EE 55%, #0EA5E9 100%) !important;
+    box-shadow: 0 4px 12px rgba(0, 88, 223, 0.28) !important;
+    font-size: 20px !important;
+    flex-shrink: 0 !important;
   }
 
   body:not(.desktop-webpage-mode) .dashboard-main-title {
-    font-size: 19px !important;
-    line-height: 1.2 !important;
+    font-size: 21px !important;
+    font-weight: 800 !important;
+    line-height: 1.15 !important;
+    color: #0F172A !important;
     min-width: 0;
-    word-break: break-word;
+    margin: 0 !important;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   body:not(.desktop-webpage-mode) .dashboard-view-company-pill {
-    display: inline-block !important;
-    margin-left: 0 !important;
-    margin-top: 3px !important;
-    font-size: 11.5px !important;
-    padding: 2px 9px !important;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: none !important;
   }
 
-  body:not(.desktop-webpage-mode) #cloud-sync-status-slot {
-    max-width: 100%;
-    min-width: 0;
+  body:not(.desktop-webpage-mode) .sync-pill-desktop-label {
+    display: none !important;
+  }
+
+  body:not(.desktop-webpage-mode) .sync-pill-mobile-label {
+    display: inline !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill,
+  body:not(.desktop-webpage-mode) #cloud-sync-live-pill {
+    padding: 7px 12px !important;
+    border-width: 1.5px !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+    gap: 6px !important;
+    border-radius: 999px !important;
   }
 
   body:not(.desktop-webpage-mode) #cloud-sync-connect-pill {
-    white-space: normal !important;
-    text-align: left;
-    font-size: 11px !important;
-    padding: 5px 9px !important;
-    line-height: 1.2;
-    max-width: 100%;
+    border-color: #D97706 !important;
+    background: #FFFBEB !important;
+    color: #B45309 !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill .sync-pill-dot {
+    background: #D97706 !important;
   }
 
   body:not(.desktop-webpage-mode) .mobile-header-logout-btn {
-    display: inline-flex !important;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 6px 11px;
-    border-radius: 999px;
-    border: 1px solid #FCA5A5;
-    background: #FEF2F2;
-    color: #B91C1C;
-    font-size: 11.5px;
-    font-weight: 800;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
+    display: none !important;
   }
 
-  /* Dashboard KPI cards: 2 cols on tablet portrait */
+  /* EXACT 2-Column Mobile KPI Grid (5 rows x 2 cols = 10 cards) */
   body:not(.desktop-webpage-mode) .kpi-grid {
+    display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 13px !important;
     width: 100% !important;
-    margin-bottom: 14px !important;
+    margin-bottom: 18px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-mobile-hide {
+    display: none !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-wave-card {
+    position: relative;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    min-height: 116px !important;
-    padding: 13px 14px !important;
-    border-radius: 16px !important;
+    min-height: 136px !important;
+    padding: 15px 14px 14px !important;
+    border-radius: 20px !important;
+    border: none !important;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.13) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    overflow: hidden !important;
+  }
+
+  /* Soft curved diagonal wave sheen layers matching screenshot */
+  body:not(.desktop-webpage-mode) .kpi-wave-card::before {
+    content: '';
+    position: absolute;
+    left: -18%;
+    bottom: -36%;
+    width: 138%;
+    height: 92%;
+    background: rgba(255, 255, 255, 0.11);
+    border-radius: 50%;
+    transform: rotate(-18deg);
+    pointer-events: none;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-wave-card::after {
+    content: '';
+    position: absolute;
+    right: -28%;
+    bottom: -48%;
+    width: 112%;
+    height: 82%;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-top {
+    position: relative;
+    z-index: 2;
+    align-items: flex-start !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-card-title {
-    font-size: 13px;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    line-height: 1.18 !important;
+    color: #FFFFFF !important;
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-icon-badge,
+  body:not(.desktop-webpage-mode) .kpi-card-bottom {
+    display: none !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-value-row {
+    position: relative;
+    z-index: 2;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px;
+    margin-top: 10px;
   }
 
   body:not(.desktop-webpage-mode) .kpi-card-value {
-    font-size: 21px;
-    margin: 5px 0;
+    font-size: clamp(20px, 6.4vw, 27px) !important;
+    font-weight: 900 !important;
+    line-height: 1.05 !important;
+    color: #FFFFFF !important;
+    margin: 0 !important;
+    min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  body:not(.desktop-webpage-mode) .kpi-card-bottom {
-    flex-wrap: wrap;
-    gap: 6px;
+  body:not(.desktop-webpage-mode) .kpi-mobile-icon-tile {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 13px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+    flex-shrink: 0;
   }
 
   /* Prevent fixed min-width elements inside modules from pushing viewport wide */
@@ -8521,27 +8635,56 @@ body.desktop-webpage-mode .kpi-wave-card {
   }
 }
 
-@media (max-width: 520px) {
-  /* Android phones (360px, 393px, 412px): stack KPI cards vertically full-width */
+@media (max-width: 390px) {
+  /* Extra-tight tuning for 360px phones while keeping exact 2-column screenshot grid */
+  body:not(.desktop-webpage-mode) .crm-main {
+    padding: 10px 10px 26px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .blue-drawer-btn {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 12px !important;
+    font-size: 18px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .dashboard-main-title {
+    font-size: 18.5px !important;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill,
+  body:not(.desktop-webpage-mode) #cloud-sync-live-pill {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+  }
+
   body:not(.desktop-webpage-mode) .kpi-grid {
-    grid-template-columns: 1fr !important;
     gap: 10px !important;
   }
 
   body:not(.desktop-webpage-mode) .kpi-wave-card {
-    min-height: 108px !important;
-    padding: 13px 15px !important;
+    min-height: 126px !important;
+    padding: 13px 12px 12px !important;
+    border-radius: 18px !important;
   }
 
-  body:not(.desktop-webpage-mode) .crm-main {
-    padding: 9px 10px 28px !important;
+  body:not(.desktop-webpage-mode) .kpi-card-title {
+    font-size: 14.5px !important;
   }
 
-  body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
-    width: 100%;
-    justify-content: space-between !important;
+  body:not(.desktop-webpage-mode) .kpi-card-value {
+    font-size: clamp(18px, 6vw, 24px) !important;
   }
 
+  body:not(.desktop-webpage-mode) .kpi-mobile-icon-tile {
+    width: 39px;
+    height: 39px;
+    min-width: 39px;
+    border-radius: 11px;
+  }
+}
+
+@media (max-width: 520px) {
   body:not(.desktop-webpage-mode) .acct-pl-frame {
     padding: 10px 8px !important;
     border-width: 2px !important;
