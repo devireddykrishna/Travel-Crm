@@ -96,6 +96,7 @@ import com.example.ui.components.AddVehicleMaintenanceDialog
 import com.example.ui.components.ApkDownloadCenterDialog
 import com.example.ui.components.BookingReminderBannerList
 import com.example.ui.components.CommandCenterHeader
+import com.example.ui.components.EmbeddedWebPagePreviewScreen
 import com.example.ui.components.CrmDarkSidebar
 import com.example.ui.components.CrmModuleDispatcher
 import com.example.ui.components.DashboardOverviewContent
@@ -130,123 +131,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation() {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val credentialManager = remember(context) { CredentialManager.create(context) }
-
-  var firebaseUser by remember {
-    mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
-  }
-  var isEmailLoggedIn by remember { mutableStateOf(EmailAuthStore.isLoggedIn(context)) }
-  var activeEmail by remember { mutableStateOf(EmailAuthStore.getLastEmail(context)) }
-  var mustChangePassword by remember(activeEmail, isEmailLoggedIn) {
-    mutableStateOf(
-      isEmailLoggedIn && activeEmail.isNotBlank() && EmailAuthStore.requiresPasswordChange(context, activeEmail)
-    )
-  }
-  var autoSignInChecked by remember { mutableStateOf(false) }
-
-  DisposableEffect(Unit) {
-    val authInstance = runCatching { Firebase.auth }.getOrNull()
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-      firebaseUser = auth.currentUser
-    }
-    runCatching { authInstance?.addAuthStateListener(listener) }
-    onDispose {
-      runCatching { authInstance?.removeAuthStateListener(listener) }
-    }
-  }
-
-  LaunchedEffect(Unit) {
-    if (!autoSignInChecked && firebaseUser == null && !isEmailLoggedIn) {
-      autoSignInChecked = true
-      runCatching {
-        attemptAutoSignIn(
-          context = context,
-          credentialManager = credentialManager,
-          onAuthSuccess = { firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull() },
-          onUnauthenticated = { },
-          scope = scope
-        )
-      }
-    }
-  }
-
-  val googleUid = firebaseUser?.uid?.takeIf { it.isNotBlank() }
-  if (googleUid != null) {
-    val googleEmail = firebaseUser?.email?.takeIf { it.isNotBlank() }
-      ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
-      ?: "Google Account"
-    key(googleUid) {
-      FleetCrmCommandCenterScreen(
-        currentUserId = googleUid,
-        userEmail = googleEmail,
-        useCloudFirestore = true,
-        onSignedOut = {
-          firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-          isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
-        }
-      )
-    }
-  } else if (isEmailLoggedIn && activeEmail.isNotBlank()) {
-    if (mustChangePassword) {
-      MandatoryPasswordChangeScreen(
-        userEmail = activeEmail,
-        onPasswordChanged = {
-          mustChangePassword = false
-          val ownerId = EmailAuthStore.getOwnerUserIdForAccount(context, activeEmail)
-          if (!ownerId.isNullOrBlank()) {
-            val existingUsers = com.example.auth.UserAccountsStore.getTeamUsers(context, ownerId)
-            val synced = existingUsers.map { u ->
-              if (u.email.equals(activeEmail, ignoreCase = true)) u.copy(mustChangePassword = false) else u
-            }
-            com.example.auth.UserAccountsStore.saveTeamUsers(context, ownerId, synced)
-          }
-        },
-        onSignOut = {
-          signOut(context = context, scope = scope) {
-            isEmailLoggedIn = false
-            mustChangePassword = false
-            firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-          }
-        }
-      )
-    } else {
-      val workspaceUserId = EmailAuthStore.getOwnerUserIdForAccount(context, activeEmail)
-        ?: EmailAuthStore.userIdForEmail(activeEmail)
-      key(workspaceUserId, activeEmail) {
-        FleetCrmCommandCenterScreen(
-          currentUserId = workspaceUserId,
-          userEmail = activeEmail,
-          useCloudFirestore = false,
-          onEnableCloudSync = {
-            onGoogleSignInClicked(
-              context = context,
-              credentialManager = credentialManager,
-              onAuthSuccess = {
-                firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-              },
-              onAuthError = { },
-              scope = scope
-            )
-          },
-          onSignedOut = {
-            isEmailLoggedIn = false
-            mustChangePassword = false
-            firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-          }
-        )
-      }
-    }
-  } else {
-    AuthScreen(
-      onAuthSuccess = {
-        firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        activeEmail = EmailAuthStore.getLastEmail(context)
-        isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
-        mustChangePassword = isEmailLoggedIn && activeEmail.isNotBlank() &&
-          EmailAuthStore.requiresPasswordChange(context, activeEmail)
-      }
+  // Primary app experience renders the exact synchronized Travel CRM website
+  // (public/ -> android/app/src/main/assets/travel-crm-website/) with real
+  // website Login/Logout, Accounts (P&L / Balance Sheet), Reports, Trips &
+  // Expenses, Payments, and all latest UI changes.
+  // Existing native Compose screens & background services remain preserved below.
+  Surface(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(SidebarNavy)
+      .windowInsetsPadding(WindowInsets.safeDrawing),
+    color = SidebarNavy
+  ) {
+    EmbeddedWebPagePreviewScreen(
+      activeMobile = "",
+      fullScreenMode = true,
+      autoLogin = false,
+      onSwitchToAndroidApp = {},
+      onOpenDownloadDialog = {}
     )
   }
 }

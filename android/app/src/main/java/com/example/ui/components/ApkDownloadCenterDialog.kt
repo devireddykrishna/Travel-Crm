@@ -11,6 +11,7 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -21,6 +22,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -368,6 +370,8 @@ fun EmbeddedWebPagePreviewScreen(
   activeMobile: String,
   onSwitchToAndroidApp: () -> Unit,
   onOpenDownloadDialog: () -> Unit,
+  fullScreenMode: Boolean = false,
+  autoLogin: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -402,8 +406,14 @@ fun EmbeddedWebPagePreviewScreen(
     }
   }
 
+  BackHandler(enabled = fullScreenMode && webViewRef?.canGoBack() == true) {
+    webViewRef?.goBack()
+  }
+
   LaunchedEffect(Unit) {
-    LocalCrmWebServer.ensureStarted(context)
+    if (!fullScreenMode) {
+      LocalCrmWebServer.ensureStarted(context)
+    }
   }
 
   val quickSections = listOf(
@@ -469,26 +479,39 @@ fun EmbeddedWebPagePreviewScreen(
         null
       )
     } else {
-      val js = """
-        (function(){
-          if(typeof getAccounts==='function'){
-            var acc = getAccounts();
-            if(!acc['$escapedUser']){ acc['$escapedUser'] = {password:'1234'}; saveAccounts(acc); }
-            var loggedIn = (typeof state!=='undefined' && (state.activeEmail || state.activeMobile));
-            if(!loggedIn){
-              if(typeof completeAccountLogin==='function'){ completeAccountLogin('$escapedUser', 'email'); }
-              else if(typeof completeMobileLogin==='function'){ completeMobileLogin('$escapedUser'); }
+      val js = if (autoLogin) {
+        """
+          (function(){
+            if(typeof getAccounts==='function'){
+              var acc = getAccounts();
+              if(!acc['$escapedUser']){ acc['$escapedUser'] = {password:'1234'}; saveAccounts(acc); }
+              var loggedIn = (typeof state!=='undefined' && (state.activeEmail || state.activeMobile));
+              if(!loggedIn){
+                if(typeof completeAccountLogin==='function'){ completeAccountLogin('$escapedUser', 'email'); }
+                else if(typeof completeMobileLogin==='function'){ completeMobileLogin('$escapedUser'); }
+              }
+              if(typeof selectSection==='function'){ selectSection('$escapedSection'); }
+              window.scrollTo(0, 0);
             }
-            if(typeof selectSection==='function'){ selectSection('$escapedSection'); }
-            window.scrollTo(0, 0);
-          }
-        })();
-      """.trimIndent()
+          })();
+        """.trimIndent()
+      } else {
+        """
+          (function(){
+            var loggedIn = (typeof state!=='undefined' && (state.activeEmail || state.activeMobile));
+            if(loggedIn && typeof selectSection==='function'){
+              selectSection('$escapedSection');
+              window.scrollTo(0, 0);
+            }
+          })();
+        """.trimIndent()
+      }
       wv.evaluateJavascript(js, null)
     }
   }
 
-  Column(modifier = Modifier.fillMaxSize().background(Color(0xFFDEE1E6))) {
+  Column(modifier = Modifier.fillMaxSize().background(if (fullScreenMode) SidebarNavy else Color(0xFFDEE1E6))) {
+    if (!fullScreenMode) {
     // 1. GOOGLE CHROME TAB STRIP BAR
     Row(
       modifier = Modifier
@@ -691,6 +714,7 @@ fun EmbeddedWebPagePreviewScreen(
         }
       }
     }
+    }
 
     // 4. CHROME WEB PAGE VIEWPORT (Intercepted local assets over HTTPS origin for ES modules, SW & Firebase CDN compatibility)
     Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
@@ -699,6 +723,11 @@ fun EmbeddedWebPagePreviewScreen(
         factory = { ctx ->
           WebView(ctx).apply {
             clearCache(true)
+            runCatching {
+              val cm = CookieManager.getInstance()
+              cm.setAcceptCookie(true)
+              cm.setAcceptThirdPartyCookies(this, true)
+            }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             @Suppress("DEPRECATION")
@@ -711,6 +740,7 @@ fun EmbeddedWebPagePreviewScreen(
             settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
             addJavascriptInterface(
               object {
@@ -919,7 +949,7 @@ fun EmbeddedWebPagePreviewScreen(
                   null
                 )
 
-                if (!hasRunInitialAuth) {
+                if (autoLogin && !hasRunInitialAuth) {
                   hasRunInitialAuth = true
                   val escapedUser = jsEscapeSingleQuoted(activeMobile.ifBlank { "9999999999" })
                   val escapedSection = jsEscapeSingleQuoted(activeQuickTab)
@@ -987,9 +1017,11 @@ fun WebsiteLivePreviewDialog(
       color = SidebarNavy
     ) {
       EmbeddedWebPagePreviewScreen(
-        activeMobile = "9999999999",
+        activeMobile = "",
         onSwitchToAndroidApp = onDismiss,
-        onOpenDownloadDialog = {}
+        onOpenDownloadDialog = {},
+        fullScreenMode = false,
+        autoLogin = false
       )
     }
   }
