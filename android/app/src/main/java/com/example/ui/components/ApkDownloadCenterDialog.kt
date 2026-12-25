@@ -108,10 +108,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val GITHUB_REPO_SLUG = "devireddkrishna/Travel-Crm"
-const val GITHUB_DIRECT_APK_URL = "https://github.com/devireddkrishna/Travel-Crm/releases/latest/download/FleetCRM-debug.apk"
-const val GITHUB_RELEASES_PAGE_URL = "https://github.com/devireddkrishna/Travel-Crm/releases"
-const val GITHUB_ACTIONS_PAGE_URL = "https://github.com/devireddkrishna/Travel-Crm/actions"
+const val GITHUB_REPO_SLUG = "devireddykrishna/Travel-Crm"
+const val GITHUB_DIRECT_APK_URL = "https://github.com/devireddykrishna/Travel-Crm/releases/latest/download/FleetCRM-debug.apk"
+const val GITHUB_RELEASES_PAGE_URL = "https://github.com/devireddykrishna/Travel-Crm/releases"
+const val GITHUB_ACTIONS_PAGE_URL = "https://github.com/devireddykrishna/Travel-Crm/actions"
 
 val WEBSITE_ASSET_FILES = listOf(
   "index.html" to "text/html",
