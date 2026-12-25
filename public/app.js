@@ -3107,6 +3107,10 @@ function toggleMobileSidebar() {
   const isCompact = window.innerWidth <= 900 && !document.body.classList.contains('desktop-webpage-mode');
   if (isCompact) {
     const shouldOpen = !sb.classList.contains('mobile-open');
+    if (shouldOpen) {
+      renderSidebar();
+      sb.scrollTop = 0;
+    }
     sb.classList.toggle('mobile-open', shouldOpen);
     if (bd) bd.classList.toggle('open', shouldOpen);
     document.body.classList.toggle('mobile-drawer-open', shouldOpen);
@@ -3333,7 +3337,7 @@ function renderDashboardSection() {
       title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY',
       grad: 'linear-gradient(135deg,#0058DF,#008BF8,#29B6F6)', icon: '&#128197;',
       mBg: '#EAF4FF', mColor: '#0A66EE',
-      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M5 3.5a.5.5 0 0 1 .8-.4l1.7 1.3 1.5-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.6-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.7-1.3a.5.5 0 0 1 .8.4v17a.5.5 0 0 1-.8.4l-1.7-1.3-1.5 1.3a.5.5 0 0 1-.7 0l-1.5-1.3-1.6 1.3a.5.5 0 0 1-.7 0L7.5 19.6 5.8 20.9a.5.5 0 0 1-.8-.4v-17Zm3.5 4.5h7v1.8h-7V8Zm0 3.3h7v1.8h-7v-1.8Zm0 3.3h5v1.8h-5v-1.8Z"/></svg>'
+      mSvg: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M5 3.5a.5.5 0 0 1 .8-.4l1.7 1.3 1.5-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.6-1.3a.5.5 0 0 1 .7 0l1.5 1.3 1.7-1.3a.5.5 0 0 1 .8.4v17a.5.5 0 0 1-.8.4l-1.7-1.3-1.5 1.3a.5.5 0 0 1-.7 0l-1.5-1.3-1.6 1.3a.5.5 0 0 1-.7 0L7.5 19.6 5.8 20.9a.5.5 0 0 1-.8-.4v-17Zm3.5 4.5h7v1.8h-7V8Zm0 3.3h7v1.8h-7v-1.8Zm0 3.3h5v1.8h-5v-1.8Z"/></svg>'
     },
     {
       title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY',
