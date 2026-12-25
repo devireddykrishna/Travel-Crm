@@ -7,10 +7,20 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -52,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,26 +94,33 @@ import com.example.ui.theme.SidebarActiveBlue
 import com.example.ui.theme.SidebarNavy
 import com.example.ui.theme.TextPrimaryDark
 import com.example.ui.theme.TextSecondarySlate
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val GITHUB_REPO_SLUG = "kittu1004/Travel-crm-"
-const val GITHUB_DIRECT_APK_URL = "https://github.com/kittu1004/Travel-crm-/releases/latest/download/FleetCRM-debug.apk"
-const val GITHUB_RELEASES_PAGE_URL = "https://github.com/kittu1004/Travel-crm-/releases"
-const val GITHUB_ACTIONS_PAGE_URL = "https://github.com/kittu1004/Travel-crm-/actions"
+const val GITHUB_REPO_SLUG = "devireddkrishna/Travel-Crm"
+const val GITHUB_DIRECT_APK_URL = "https://github.com/devireddkrishna/Travel-Crm/releases/latest/download/FleetCRM-debug.apk"
+const val GITHUB_RELEASES_PAGE_URL = "https://github.com/devireddkrishna/Travel-Crm/releases"
+const val GITHUB_ACTIONS_PAGE_URL = "https://github.com/devireddkrishna/Travel-Crm/actions"
 
 val WEBSITE_ASSET_FILES = listOf(
   "index.html" to "text/html",
   "styles.css" to "text/css",
   "app.js" to "application/javascript",
+  "sync-core.js" to "application/javascript",
+  "firebase-sync.js" to "application/javascript",
+  "sw.js" to "application/javascript",
+  "assets/login-fleet-hero.jpg" to "image/jpeg",
   "README.md" to "text/markdown"
 )
 
@@ -110,21 +128,80 @@ private fun buildWebsiteZipBytes(context: Context): ByteArray {
   val baos = ByteArrayOutputStream()
   ZipOutputStream(baos).use { zipOut ->
     for ((fileName, _) in WEBSITE_ASSET_FILES) {
-      val entry = ZipEntry("travel-crm-website/$fileName")
-      zipOut.putNextEntry(entry)
-      context.assets.open("travel-crm-website/$fileName").use { inStream ->
+      val stream = LocalCrmWebServer.openWebsiteAsset(context, fileName) ?: continue
+      stream.use { inStream ->
+        val entry = ZipEntry("travel-crm-website/$fileName")
+        zipOut.putNextEntry(entry)
         inStream.copyTo(zipOut)
+        zipOut.closeEntry()
       }
-      zipOut.closeEntry()
     }
   }
   return baos.toByteArray()
 }
 
+private fun saveBytesToDownloads(
+  context: Context,
+  rawFileName: String,
+  mimeType: String,
+  bytes: ByteArray
+): String {
+  val safeName = rawFileName
+    .substringAfterLast('/')
+    .substringAfterLast('\\')
+    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    .ifBlank { "fleetcrm-download.bin" }
+  val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
+
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+      put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
+      put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+      put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+      ?: error("Unable to create $safeName in Downloads")
+    resolver.openOutputStream(uri)?.use { out ->
+      out.write(bytes)
+    }
+    values.clear()
+    values.put(MediaStore.Downloads.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+  } else {
+    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    downloadsDir.mkdirs()
+    val outFile = File(downloadsDir, safeName)
+    outFile.writeBytes(bytes)
+  }
+  return safeName
+}
+
+private fun saveDataUrlToDownloads(
+  context: Context,
+  dataUrl: String,
+  suggestedName: String,
+  fallbackMime: String
+): Result<String> = runCatching {
+  val commaIndex = dataUrl.indexOf(',')
+  require(commaIndex > 0) { "Invalid data URL" }
+  val header = dataUrl.substring(5, commaIndex)
+  val payload = dataUrl.substring(commaIndex + 1)
+  val isBase64 = header.contains(";base64", ignoreCase = true)
+  val parsedMime = header.substringBefore(';').ifBlank { fallbackMime }
+  val bytes = if (isBase64) {
+    Base64.decode(payload, Base64.DEFAULT)
+  } else {
+    URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
+  }
+  saveBytesToDownloads(context, suggestedName, parsedMime, bytes)
+}
+
 /**
  * Directly saves both `Downloads/travel-crm-website.zip` AND the unzipped folder
- * `Downloads/travel-crm-website/{index.html, styles.css, app.js, README.md}` into
- * the device's public Downloads folder with zero extra steps on Android 10+ (API 29+).
+ * `Downloads/travel-crm-website/` (including JS modules and assets/) into the
+ * device's public Downloads folder on Android 10+ (API 29+) and legacy devices.
  */
 suspend fun directDownloadWebsiteFolderToDownloads(context: Context): Result<String> = withContext(Dispatchers.IO) {
   runCatching {
@@ -149,24 +226,32 @@ suspend fun directDownloadWebsiteFolderToDownloads(context: Context): Result<Str
       zipValues.put(MediaStore.Downloads.IS_PENDING, 0)
       resolver.update(zipUri, zipValues, null, null)
 
-      // 2. Also save individual files directly inside Downloads/travel-crm-website/
+      // 2. Also save individual files directly inside Downloads/travel-crm-website/ (including subdirectories)
       for ((fileName, mimeType) in WEBSITE_ASSET_FILES) {
+        val inputStream = LocalCrmWebServer.openWebsiteAsset(context, fileName) ?: continue
+        val subDir = if (fileName.contains('/')) fileName.substringBeforeLast('/') else ""
+        val displayName = fileName.substringAfterLast('/')
+        val relativePath = if (subDir.isNotEmpty()) {
+          "${Environment.DIRECTORY_DOWNLOADS}/travel-crm-website/$subDir"
+        } else {
+          "${Environment.DIRECTORY_DOWNLOADS}/travel-crm-website"
+        }
         val fileValues = ContentValues().apply {
-          put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+          put(MediaStore.Downloads.DISPLAY_NAME, displayName)
           put(MediaStore.Downloads.MIME_TYPE, mimeType)
-          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/travel-crm-website")
+          put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
           put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val fileUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, fileValues)
         if (fileUri != null) {
           resolver.openOutputStream(fileUri)?.use { out ->
-            context.assets.open("travel-crm-website/$fileName").use { input ->
-              input.copyTo(out)
-            }
+            inputStream.use { input -> input.copyTo(out) }
           }
           fileValues.clear()
           fileValues.put(MediaStore.Downloads.IS_PENDING, 0)
           resolver.update(fileUri, fileValues, null, null)
+        } else {
+          inputStream.close()
         }
       }
       "Saved directly to Downloads/travel-crm-website/ and Downloads/travel-crm-website.zip!"
@@ -176,8 +261,10 @@ suspend fun directDownloadWebsiteFolderToDownloads(context: Context): Result<Str
       val zipFile = File(downloadsDir, "travel-crm-website.zip")
       zipFile.writeBytes(zipBytes)
       for ((fileName, _) in WEBSITE_ASSET_FILES) {
+        val inputStream = LocalCrmWebServer.openWebsiteAsset(context, fileName) ?: continue
         val outFile = File(targetFolder, fileName)
-        context.assets.open("travel-crm-website/$fileName").use { input ->
+        outFile.parentFile?.mkdirs()
+        inputStream.use { input ->
           outFile.outputStream().use { output -> input.copyTo(output) }
         }
       }
@@ -288,11 +375,31 @@ fun EmbeddedWebPagePreviewScreen(
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
   var activeQuickTab by remember { mutableStateOf("BOOKING_HISTORY") }
   var isDesktopChromeMode by remember { mutableStateOf(false) }
+  var hasRunInitialAuth by remember { mutableStateOf(false) }
+  var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
-  val bundledHtml = remember {
-    runCatching {
-      context.assets.open("travel-crm-website/index.html").bufferedReader().use { it.readText() }
-    }.getOrDefault("<html><body><h2>Unable to load website asset</h2></body></html>")
+  val fileChooserLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val callback = pendingFileCallback
+    pendingFileCallback = null
+    if (callback != null) {
+      val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+      callback.onReceiveValue(uris)
+    }
+  }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      pendingFileCallback?.onReceiveValue(null)
+      pendingFileCallback = null
+      webViewRef?.apply {
+        stopLoading()
+        removeJavascriptInterface("FleetCrmAndroid")
+        destroy()
+      }
+      webViewRef = null
+    }
   }
 
   LaunchedEffect(Unit) {
@@ -301,20 +408,32 @@ fun EmbeddedWebPagePreviewScreen(
 
   val quickSections = listOf(
     "BOOKING_HISTORY" to "Booking Form",
-    "GST_TAX" to "GST Select Tab",
     "DASHBOARD" to "Dashboard",
     "INVOICES_BILLING" to "Invoice Form",
+    "GST_TAX" to "GST Select Tab",
     "VEHICLES_MAINTENANCE" to "Vehicles Form",
     "DRIVER_ROSTER" to "Driver Form",
+    "TRIP_EXPENSES" to "Trips & Expenses",
+    "PAYMENTS" to "Payments",
     "LEADS" to "Leads Form",
     "CUSTOMERS_ACCOUNTS" to "Customer Form",
+    "REPORTS_EXPORT" to "Reports",
+    "ACCOUNTS" to "Accounts",
     "SYSTEM_SETTINGS" to "Settings & GST",
     "LOGIN" to "Login Page"
   )
 
   val chromeAddressUrl = remember(activeQuickTab) {
-    val slug = activeQuickTab.lowercase().replace('_', '-')
+    val slug = activeQuickTab.lowercase(Locale.US).replace('_', '-')
     "https://fleetcrm.travel/$slug"
+  }
+
+  fun jsEscapeSingleQuoted(value: String): String {
+    return value
+      .replace("\\", "\\\\")
+      .replace("'", "\\'")
+      .replace("\n", "")
+      .replace("\r", "")
   }
 
   fun applyViewportMode(wv: WebView?, desktop: Boolean) {
@@ -341,18 +460,26 @@ fun EmbeddedWebPagePreviewScreen(
 
   fun jumpToWebsiteSection(sectionId: String) {
     activeQuickTab = sectionId
-    val mobileToUse = activeMobile.ifBlank { "9999999999" }
+    val escapedUser = jsEscapeSingleQuoted(activeMobile.ifBlank { "9999999999" })
+    val escapedSection = jsEscapeSingleQuoted(sectionId)
     val wv = webViewRef ?: return
     if (sectionId == "LOGIN") {
-      wv.evaluateJavascript("if(typeof signOutMobile==='function'){signOutMobile();}", null)
+      wv.evaluateJavascript(
+        "if(typeof signOutAccount==='function'){signOutAccount();}else if(typeof signOutMobile==='function'){signOutMobile();}",
+        null
+      )
     } else {
       val js = """
         (function(){
           if(typeof getAccounts==='function'){
             var acc = getAccounts();
-            if(!acc['$mobileToUse']){ acc['$mobileToUse'] = {password:'1234'}; saveAccounts(acc); }
-            if(!state.activeMobile){ completeMobileLogin('$mobileToUse'); }
-            selectSection('$sectionId');
+            if(!acc['$escapedUser']){ acc['$escapedUser'] = {password:'1234'}; saveAccounts(acc); }
+            var loggedIn = (typeof state!=='undefined' && (state.activeEmail || state.activeMobile));
+            if(!loggedIn){
+              if(typeof completeAccountLogin==='function'){ completeAccountLogin('$escapedUser', 'email'); }
+              else if(typeof completeMobileLogin==='function'){ completeMobileLogin('$escapedUser'); }
+            }
+            if(typeof selectSection==='function'){ selectSection('$escapedSection'); }
             window.scrollTo(0, 0);
           }
         })();
@@ -565,46 +692,278 @@ fun EmbeddedWebPagePreviewScreen(
       }
     }
 
-    // 4. CHROME WEB PAGE VIEWPORT (Instant loadDataWithBaseURL rendering)
+    // 4. CHROME WEB PAGE VIEWPORT (Intercepted local assets over HTTPS origin for ES modules, SW & Firebase CDN compatibility)
     Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
       AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
           WebView(ctx).apply {
+            clearCache(true)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            settings.databaseEnabled = true
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+
+            addJavascriptInterface(
+              object {
+                @JavascriptInterface
+                fun printPage() {
+                  post {
+                    runCatching {
+                      val printManager = ctx.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                      if (printManager != null) {
+                        val adapter = createPrintDocumentAdapter("FleetCRM-Document")
+                        printManager.print("FleetCRM-Document", adapter, PrintAttributes.Builder().build())
+                      }
+                    }.onFailure { err ->
+                      statusToast = "Print error: ${err.localizedMessage ?: "unavailable"}"
+                    }
+                  }
+                }
+
+                @JavascriptInterface
+                fun saveDataUrl(dataUrl: String, fileName: String, mimeType: String) {
+                  scope.launch(Dispatchers.IO) {
+                    val res = saveDataUrlToDownloads(ctx, dataUrl, fileName, mimeType)
+                    withContext(Dispatchers.Main) {
+                      res.fold(
+                        onSuccess = { saved ->
+                          val msg = "Saved $saved to Downloads"
+                          statusToast = msg
+                          Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { err ->
+                          statusToast = "Download failed: ${err.localizedMessage ?: "error"}"
+                        }
+                      )
+                    }
+                  }
+                }
+              },
+              "FleetCrmAndroid"
+            )
+
+            setDownloadListener(
+              DownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@DownloadListener
+                val guessedName = contentDisposition
+                  ?.substringAfter("filename=", "")
+                  ?.trim('"', '\'', ' ', ';')
+                  ?.ifBlank { null }
+                  ?: "fleetcrm-export.${if (mimeType?.contains("csv") == true) "csv" else if (mimeType?.contains("pdf") == true) "pdf" else "bin"}"
+                when {
+                  url.startsWith("data:", ignoreCase = true) -> {
+                    scope.launch(Dispatchers.IO) {
+                      val res = saveDataUrlToDownloads(ctx, url, guessedName, mimeType ?: "application/octet-stream")
+                      withContext(Dispatchers.Main) {
+                        res.fold(
+                          onSuccess = { saved ->
+                            val msg = "Saved $saved to Downloads"
+                            statusToast = msg
+                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                          },
+                          onFailure = {
+                            statusToast = "Unable to save download"
+                          }
+                        )
+                      }
+                    }
+                  }
+                  url.startsWith("blob:", ignoreCase = true) -> {
+                    val escUrl = jsEscapeSingleQuoted(url)
+                    val escName = jsEscapeSingleQuoted(guessedName)
+                    val escMime = jsEscapeSingleQuoted(mimeType ?: "application/octet-stream")
+                    evaluateJavascript(
+                      """
+                        (function(){
+                          fetch('$escUrl')
+                            .then(function(r){ return r.blob(); })
+                            .then(function(b){
+                              var fr = new FileReader();
+                              fr.onloadend = function(){
+                                if(window.FleetCrmAndroid && typeof fr.result === 'string'){
+                                  window.FleetCrmAndroid.saveDataUrl(fr.result, '$escName', b.type || '$escMime');
+                                }
+                              };
+                              fr.readAsDataURL(b);
+                            })
+                            .catch(function(){});
+                        })();
+                      """.trimIndent(),
+                      null
+                    )
+                  }
+                  else -> {
+                    runCatching {
+                      ctx.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                      )
+                    }
+                  }
+                }
+              }
+            )
+
             webViewClient = object : WebViewClient() {
+              override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+              ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                val host = uri.host?.lowercase(Locale.US) ?: return null
+                if (host != "fleetcrm.travel") return null
+
+                val rawPath = uri.path ?: "/"
+                val noCacheHeaders = mapOf(
+                  "Cache-Control" to "no-store, no-cache, must-revalidate, max-age=0",
+                  "Pragma" to "no-cache",
+                  "Expires" to "0",
+                  "Access-Control-Allow-Origin" to "*"
+                )
+
+                // Fail fast for server-only API routes when running offline/embedded inside Android
+                if (rawPath.startsWith("/api/")) {
+                  return WebResourceResponse(
+                    "application/json",
+                    "UTF-8",
+                    404,
+                    "Not Found",
+                    noCacheHeaders,
+                    ByteArrayInputStream("{\"error\":\"offline_embedded\"}".toByteArray(Charsets.UTF_8))
+                  )
+                }
+
+                val assetPath = LocalCrmWebServer.sanitizeAssetPath(rawPath)
+                  ?: return WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    400,
+                    "Bad Request",
+                    noCacheHeaders,
+                    ByteArrayInputStream("Bad Request".toByteArray(Charsets.UTF_8))
+                  )
+
+                val stream = LocalCrmWebServer.openWebsiteAsset(ctx, assetPath)
+                  ?: return WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    404,
+                    "Not Found",
+                    noCacheHeaders,
+                    ByteArrayInputStream("Not Found".toByteArray(Charsets.UTF_8))
+                  )
+
+                val (mime, encoding) = LocalCrmWebServer.mimeTypeForAsset(assetPath)
+                return WebResourceResponse(
+                  mime,
+                  encoding,
+                  200,
+                  "OK",
+                  noCacheHeaders,
+                  stream
+                )
+              }
+
+              override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+              ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase(Locale.US) ?: ""
+                val host = uri.host?.lowercase(Locale.US) ?: ""
+
+                // Keep local app host & Firebase/Google Auth flows inside WebView
+                if (host == "fleetcrm.travel" ||
+                  host == "127.0.0.1" ||
+                  host.endsWith("firebaseapp.com") ||
+                  host.endsWith("google.com") ||
+                  host.endsWith("googleapis.com") ||
+                  host.endsWith("gstatic.com")
+                ) {
+                  return false
+                }
+
+                if (scheme == "tel" || scheme == "mailto" || scheme == "sms" || scheme == "whatsapp" || scheme == "http" || scheme == "https") {
+                  return runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                    true
+                  }.getOrDefault(false)
+                }
+                return false
+              }
+
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                val mobileToUse = activeMobile.ifBlank { "9999999999" }
-                val initJs = """
-                  (function(){
-                    if(typeof getAccounts==='function'){
-                      var acc = getAccounts();
-                      if(!acc['$mobileToUse']){ acc['$mobileToUse'] = {password:'1234'}; saveAccounts(acc); }
-                      completeMobileLogin('$mobileToUse');
-                      selectSection('$activeQuickTab');
-                    }
-                  })();
-                """.trimIndent()
-                view?.evaluateJavascript(initJs, null)
+                if (url == null || !url.startsWith("https://fleetcrm.travel/")) return
+
+                // Hook window.print() to Android PrintManager so Print/Save PDF buttons work inside WebView
+                view?.evaluateJavascript(
+                  """
+                    (function(){
+                      if(!window.__fleetCrmPrintHooked && window.FleetCrmAndroid){
+                        window.__fleetCrmPrintHooked = true;
+                        window.print = function(){ window.FleetCrmAndroid.printPage(); };
+                      }
+                    })();
+                  """.trimIndent(),
+                  null
+                )
+
+                if (!hasRunInitialAuth) {
+                  hasRunInitialAuth = true
+                  val escapedUser = jsEscapeSingleQuoted(activeMobile.ifBlank { "9999999999" })
+                  val escapedSection = jsEscapeSingleQuoted(activeQuickTab)
+                  val initJs = """
+                    (function(){
+                      if(typeof getAccounts==='function'){
+                        var acc = getAccounts();
+                        if(!acc['$escapedUser']){ acc['$escapedUser'] = {password:'1234'}; saveAccounts(acc); }
+                        if(typeof completeAccountLogin==='function'){ completeAccountLogin('$escapedUser', 'email'); }
+                        else if(typeof completeMobileLogin==='function'){ completeMobileLogin('$escapedUser'); }
+                        if(typeof selectSection==='function'){ selectSection('$escapedSection'); }
+                      }
+                    })();
+                  """.trimIndent()
+                  view?.evaluateJavascript(initJs, null)
+                }
                 applyViewportMode(view, isDesktopChromeMode)
               }
             }
-            webChromeClient = WebChromeClient()
-            loadDataWithBaseURL(
-              "https://fleetcrm.travel/",
-              bundledHtml,
-              "text/html",
-              "UTF-8",
-              null
-            )
+
+            webChromeClient = object : WebChromeClient() {
+              override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+              ): Boolean {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = filePathCallback
+                return runCatching {
+                  val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                  }
+                  fileChooserLauncher.launch(intent)
+                  true
+                }.getOrElse {
+                  pendingFileCallback = null
+                  filePathCallback?.onReceiveValue(null)
+                  false
+                }
+              }
+            }
+
+            loadUrl("https://fleetcrm.travel/index.html")
             webViewRef = this
           }
         }
@@ -660,7 +1019,7 @@ fun ApkDownloadCenterDialog(
         isExportingWebsiteZip = false
         res.fold(
           onSuccess = {
-            val msg = "Saved travel-crm-website.zip (index.html, styles.css, app.js, README.md) to device!"
+            val msg = "Saved travel-crm-website.zip (all latest Travel CRM website files) to device!"
             directDownloadConfirmation = msg
             onStatusMessage(msg)
           },

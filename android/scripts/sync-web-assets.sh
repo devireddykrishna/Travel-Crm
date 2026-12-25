@@ -60,9 +60,28 @@ mkdir -p "${DEST_DIR}/assets"
   done
 )
 
-# 3. Safety guards: ensure Master Admin, reference screenshots, and stray markers are absent
+# 3. Safety guards: ensure Master Admin, reference screenshots, and stray/stale files are absent
 rm -rf "${DEST_DIR}/master-admin" "${DEST_DIR}/assets/aistudio"
 rm -f "${DEST_DIR}/.nojekyll"
+
+for entry in "${DEST_DIR}"/*; do
+  [[ -e "${entry}" ]] || continue
+  base_name="$(basename "${entry}")"
+  if [[ "${base_name}" == "assets" || "${base_name}" == "README.md" ]]; then
+    continue
+  fi
+  keep=0
+  for cf in "${CORE_FILES[@]}"; do
+    if [[ "${base_name}" == "${cf}" ]]; then
+      keep=1
+      break
+    fi
+  done
+  if [[ "${keep}" -eq 0 ]]; then
+    echo "Removing stale file/directory from Android assets: ${base_name}"
+    rm -rf "${entry}"
+  fi
+done
 
 if [[ -e "${DEST_DIR}/master-admin" ]]; then
   echo "::error::Security/scope violation: master-admin must not exist in ${DEST_DIR}" >&2

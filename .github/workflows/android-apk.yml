@@ -196,7 +196,20 @@ jobs:
             exit 1
           fi
 
-          # Verify APK embeds the synchronized Accounts module inside assets/travel-crm-website/
+          # Verify APK embeds ALL synchronized website files and the Accounts module inside assets/travel-crm-website/
+          for required_apk_asset in \
+            assets/travel-crm-website/index.html \
+            assets/travel-crm-website/app.js \
+            assets/travel-crm-website/styles.css \
+            assets/travel-crm-website/firebase-sync.js \
+            assets/travel-crm-website/sync-core.js \
+            assets/travel-crm-website/sw.js \
+            assets/travel-crm-website/assets/login-fleet-hero.jpg; do
+            if ! unzip -l "$PREDICTABLE_APK" | grep -Fq "$required_apk_asset"; then
+              echo "::error::Built APK is missing required synchronized website asset: ${required_apk_asset}"
+              exit 1
+            fi
+          done
           if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/app.js | grep -Fq "function renderAccountsSection()"; then
             echo "::error::Built APK assets/travel-crm-website/app.js is missing renderAccountsSection()!"
             exit 1
