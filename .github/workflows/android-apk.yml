@@ -226,6 +226,22 @@ jobs:
             echo "::error::Built APK assets/travel-crm-website/index.html is missing Accounts P&L template!"
             exit 1
           fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/index.html | grep -Fq "mobile-sidebar-backdrop"; then
+            echo "::error::Built APK assets/travel-crm-website/index.html is missing mobile sidebar backdrop!"
+            exit 1
+          fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/index.html | grep -Fq "mobile-header-logout-btn"; then
+            echo "::error::Built APK assets/travel-crm-website/index.html is missing mobile Logout button!"
+            exit 1
+          fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/app.js | grep -Fq "function closeMobileSidebar()"; then
+            echo "::error::Built APK assets/travel-crm-website/app.js is missing closeMobileSidebar()!"
+            exit 1
+          fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/styles.css | grep -Fq "body:not(.desktop-webpage-mode) .crm-sidebar.mobile-open"; then
+            echo "::error::Built APK assets/travel-crm-website/styles.css is missing mobile responsive sidebar CSS!"
+            exit 1
+          fi
           if unzip -l "$PREDICTABLE_APK" | grep -q "assets/travel-crm-website/master-admin/"; then
             echo "::error::Built APK must NOT contain master-admin/ inside assets/travel-crm-website/!"
             exit 1

@@ -448,12 +448,17 @@ fun EmbeddedWebPagePreviewScreen(
 
   fun applyViewportMode(wv: WebView?, desktop: Boolean) {
     wv ?: return
+    wv.settings.loadWithOverviewMode = desktop
+    wv.settings.builtInZoomControls = desktop
+    wv.settings.displayZoomControls = false
+    wv.isHorizontalScrollBarEnabled = desktop
     val js = if (desktop) {
       """
         (function(){
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=1080, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.0, user-scalable=yes'); }
           document.body.classList.add('desktop-webpage-mode');
+          if(typeof closeMobileSidebar==='function'){ closeMobileSidebar(); }
         })();
       """.trimIndent()
     } else {
@@ -462,6 +467,7 @@ fun EmbeddedWebPagePreviewScreen(
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=device-width, initial-scale=1.0'); }
           document.body.classList.remove('desktop-webpage-mode');
+          window.scrollTo(0, 0);
         })();
       """.trimIndent()
     }
@@ -735,12 +741,15 @@ fun EmbeddedWebPagePreviewScreen(
             settings.allowFileAccess = true
             settings.allowContentAccess = true
             settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            settings.builtInZoomControls = true
+            settings.loadWithOverviewMode = isDesktopChromeMode
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = isDesktopChromeMode
             settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            isHorizontalScrollBarEnabled = isDesktopChromeMode
+            overScrollMode = WebView.OVER_SCROLL_NEVER
 
             addJavascriptInterface(
               object {

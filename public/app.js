@@ -2491,6 +2491,7 @@ function signOutAccount() {
     forceView.style.display = 'none';
     forceView.innerHTML = '';
   }
+  closeMobileSidebar();
   document.getElementById('app-view').style.display = 'none';
   document.getElementById('auth-view').style.display = 'flex';
   const pwdEl = document.getElementById('auth-password');
@@ -3090,12 +3091,31 @@ function hideStatusBanner() {
   if (banner) banner.style.display = 'none';
 }
 
+function closeMobileSidebar() {
+  const sb = document.getElementById('crm-sidebar');
+  const bd = document.getElementById('mobile-sidebar-backdrop');
+  if (sb) sb.classList.remove('mobile-open');
+  if (bd) bd.classList.remove('open');
+  if (document.body) document.body.classList.remove('mobile-drawer-open');
+}
+
 function toggleMobileSidebar() {
   const sb = document.getElementById('crm-sidebar');
-  if (sb) sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const bd = document.getElementById('mobile-sidebar-backdrop');
+  if (!sb) return;
+  const isCompact = window.innerWidth <= 900 && !document.body.classList.contains('desktop-webpage-mode');
+  if (isCompact) {
+    const shouldOpen = !sb.classList.contains('mobile-open');
+    sb.classList.toggle('mobile-open', shouldOpen);
+    if (bd) bd.classList.toggle('open', shouldOpen);
+    document.body.classList.toggle('mobile-drawer-open', shouldOpen);
+  } else {
+    sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function selectSection(sectionId) {
+  closeMobileSidebar();
   if (!hasActiveSubscriptionAccess() && sectionId !== 'SUBSCRIPTION') {
     state.selectedSection = 'SUBSCRIPTION';
     state.subscriptionError = 'Platform access is locked. Enter coupon code Demo1day for a 1-day free trial or choose a subscription plan below.';

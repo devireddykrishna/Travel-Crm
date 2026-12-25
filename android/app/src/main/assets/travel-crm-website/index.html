@@ -8232,9 +8232,392 @@ body.desktop-webpage-mode .kpi-wave-card {
   }
 }
 
+/* ==========================================================================
+   MOBILE PHONE & ANDROID WEBVIEW RESPONSIVE FIX (<= 900px)
+   - Preserves desktop layout (>= 901px & body.desktop-webpage-mode) unchanged.
+   - Collapses left sidebar into an off-canvas slide-in drawer so mobile
+     screens get 100% full viewport width with zero blank left gutter.
+   ========================================================================== */
+.mobile-sidebar-backdrop,
+.mobile-sidebar-header,
+.mobile-header-logout-btn {
+  display: none;
+}
 
+@media (max-width: 900px) {
+  html,
+  body:not(.desktop-webpage-mode) {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
 
+  body:not(.desktop-webpage-mode).mobile-drawer-open {
+    overflow: hidden;
+  }
 
+  body:not(.desktop-webpage-mode) .crm-layout {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 100vh;
+    overflow-x: hidden;
+    --sidebar-width: 0px;
+  }
+
+  /* Off-canvas slide-in drawer (hidden by default — zero left space!) */
+  body:not(.desktop-webpage-mode) .crm-sidebar {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 268px !important;
+    min-width: 0 !important;
+    max-width: 82vw !important;
+    height: 100vh;
+    height: 100dvh;
+    padding: 12px 10px 24px !important;
+    z-index: 950 !important;
+    transform: translateX(-108%);
+    transition: transform 0.24s ease, visibility 0.24s ease;
+    visibility: hidden;
+    pointer-events: none;
+    overflow-y: auto !important;
+    box-shadow: none;
+  }
+
+  body:not(.desktop-webpage-mode) .crm-sidebar.mobile-open {
+    transform: translateX(0) !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    box-shadow: 14px 0 36px rgba(9, 27, 94, 0.44) !important;
+  }
+
+  body:not(.desktop-webpage-mode) .mobile-sidebar-backdrop.open {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 27, 94, 0.48);
+    z-index: 940;
+    backdrop-filter: blur(1.5px);
+  }
+
+  body:not(.desktop-webpage-mode) .mobile-sidebar-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  body:not(.desktop-webpage-mode) .mobile-sidebar-close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  body:not(.desktop-webpage-mode) .crm-sidebar .sidebar-nav-item {
+    min-height: 40px;
+    padding: 8px 11px;
+    font-size: 13.5px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  /* Main content uses 100% of phone screen width starting at left edge */
+  body:not(.desktop-webpage-mode) .crm-main {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding: 10px 12px 32px !important;
+    overflow-x: hidden;
+  }
+
+  body:not(.desktop-webpage-mode) .crm-content-inner,
+  body:not(.desktop-webpage-mode) #section-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Header & Login/Logout Controls */
+  body:not(.desktop-webpage-mode) .top-command-bar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 12px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .top-command-bar > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+  }
+
+  body:not(.desktop-webpage-mode) .dashboard-main-title {
+    font-size: 19px !important;
+    line-height: 1.2 !important;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  body:not(.desktop-webpage-mode) .dashboard-view-company-pill {
+    display: inline-block !important;
+    margin-left: 0 !important;
+    margin-top: 3px !important;
+    font-size: 11.5px !important;
+    padding: 2px 9px !important;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-status-slot {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  body:not(.desktop-webpage-mode) #cloud-sync-connect-pill {
+    white-space: normal !important;
+    text-align: left;
+    font-size: 11px !important;
+    padding: 5px 9px !important;
+    line-height: 1.2;
+    max-width: 100%;
+  }
+
+  body:not(.desktop-webpage-mode) .mobile-header-logout-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid #FCA5A5;
+    background: #FEF2F2;
+    color: #B91C1C;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Dashboard KPI cards: 2 cols on tablet portrait */
+  body:not(.desktop-webpage-mode) .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin-bottom: 14px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-wave-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 116px !important;
+    padding: 13px 14px !important;
+    border-radius: 16px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-title {
+    font-size: 13px;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-value {
+    font-size: 21px;
+    margin: 5px 0;
+    overflow-wrap: anywhere;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-card-bottom {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Prevent fixed min-width elements inside modules from pushing viewport wide */
+  body:not(.desktop-webpage-mode) .bh-hero-controls,
+  body:not(.desktop-webpage-mode) .bh-card-main-left,
+  body:not(.desktop-webpage-mode) .ih-search-wrap,
+  body:not(.desktop-webpage-mode) .vm-service-stat,
+  body:not(.desktop-webpage-mode) .vm-vehicle-select {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  body:not(.desktop-webpage-mode) .bh-hero-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  body:not(.desktop-webpage-mode) .module-header-row {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-sheet-stage,
+  body:not(.desktop-webpage-mode) .ih-table-wrap,
+  body:not(.desktop-webpage-mode) .rp-table-wrap,
+  body:not(.desktop-webpage-mode) .gt-table-wrap,
+  body:not(.desktop-webpage-mode) .vm-history-table-wrap,
+  body:not(.desktop-webpage-mode) .te-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-toolbar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .modal-backdrop {
+    padding: 8px;
+  }
+
+  body:not(.desktop-webpage-mode) .crm-form-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 94vh;
+    border-radius: 16px;
+  }
+
+  /* Login / Auth screen fits cleanly without clipping */
+  body:not(.desktop-webpage-mode) #auth-view {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden;
+  }
+
+  body:not(.desktop-webpage-mode) .auth-form-panel {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Android phones (360px, 393px, 412px): stack KPI cards vertically full-width */
+  body:not(.desktop-webpage-mode) .kpi-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .kpi-wave-card {
+    min-height: 108px !important;
+    padding: 13px 15px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .crm-main {
+    padding: 9px 10px 28px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .top-command-bar > div:last-child {
+    width: 100%;
+    justify-content: space-between !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-frame {
+    padding: 10px 8px !important;
+    border-width: 2px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-company {
+    font-size: 18px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-title {
+    font-size: 17px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-period {
+    font-size: 12.5px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-period-rule {
+    width: 72px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-table th,
+  body:not(.desktop-webpage-mode) .acct-pl-table td {
+    font-size: 12px !important;
+    padding: 4px 6px !important;
+    word-break: break-word;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-col-label {
+    width: 56% !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-pl-col-amt {
+    width: 22% !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-sheet {
+    padding: 12px 10px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-company {
+    font-size: 19px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-title {
+    font-size: 17px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-row {
+    padding: 3.5px 4px 3.5px 8px !important;
+    font-size: 12px !important;
+    gap: 8px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-row.indented-net {
+    padding-left: 16px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-row-val {
+    min-width: 78px !important;
+    font-size: 12px !important;
+  }
+
+  body:not(.desktop-webpage-mode) .acct-bs-grand-bar {
+    font-size: 14px !important;
+    padding: 6px 8px !important;
+  }
+}
 
 </style>
 </head>
@@ -8502,8 +8885,15 @@ body.desktop-webpage-mode .kpi-wave-card {
        2. MAIN FLEETCRM COMMAND CENTER APPLICATION
        ==================================================================== -->
   <div id="app-view" class="crm-layout" style="display:none;">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" onclick="closeMobileSidebar()" aria-hidden="true"></div>
+
     <!-- Sidebar Navigation -->
     <aside id="crm-sidebar" class="crm-sidebar">
+      <div class="mobile-sidebar-header">
+        <span>Menu</span>
+        <button type="button" class="mobile-sidebar-close-btn" onclick="closeMobileSidebar()" aria-label="Close Menu">&#10005;</button>
+      </div>
       <div id="sidebar-nav-container" class="sidebar-nav-list"></div>
       <div class="sidebar-watermark">&#128663;</div>
     </aside>
@@ -8521,6 +8911,7 @@ body.desktop-webpage-mode .kpi-wave-card {
           </div>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
             <div id="cloud-sync-status-slot"></div>
+            <button type="button" class="mobile-header-logout-btn" onclick="signOutAccount()" title="Sign Out">&#8618; Logout</button>
             <div id="module-top-car-icon" style="display:none; color:#FFFFFF; font-size:28px;">&#128663;</div>
           </div>
         </header>
@@ -11037,6 +11428,7 @@ function signOutAccount() {
     forceView.style.display = 'none';
     forceView.innerHTML = '';
   }
+  closeMobileSidebar();
   document.getElementById('app-view').style.display = 'none';
   document.getElementById('auth-view').style.display = 'flex';
   const pwdEl = document.getElementById('auth-password');
@@ -11636,12 +12028,31 @@ function hideStatusBanner() {
   if (banner) banner.style.display = 'none';
 }
 
+function closeMobileSidebar() {
+  const sb = document.getElementById('crm-sidebar');
+  const bd = document.getElementById('mobile-sidebar-backdrop');
+  if (sb) sb.classList.remove('mobile-open');
+  if (bd) bd.classList.remove('open');
+  if (document.body) document.body.classList.remove('mobile-drawer-open');
+}
+
 function toggleMobileSidebar() {
   const sb = document.getElementById('crm-sidebar');
-  if (sb) sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const bd = document.getElementById('mobile-sidebar-backdrop');
+  if (!sb) return;
+  const isCompact = window.innerWidth <= 900 && !document.body.classList.contains('desktop-webpage-mode');
+  if (isCompact) {
+    const shouldOpen = !sb.classList.contains('mobile-open');
+    sb.classList.toggle('mobile-open', shouldOpen);
+    if (bd) bd.classList.toggle('open', shouldOpen);
+    document.body.classList.toggle('mobile-drawer-open', shouldOpen);
+  } else {
+    sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function selectSection(sectionId) {
+  closeMobileSidebar();
   if (!hasActiveSubscriptionAccess() && sectionId !== 'SUBSCRIPTION') {
     state.selectedSection = 'SUBSCRIPTION';
     state.subscriptionError = 'Platform access is locked. Enter coupon code Demo1day for a 1-day free trial or choose a subscription plan below.';
