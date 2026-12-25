@@ -446,18 +446,121 @@ fun EmbeddedWebPagePreviewScreen(
       .replace("\r", "")
   }
 
+  // Android-app-only form layout override (leaves public/ website source and assets 100% untouched).
+  val androidSingleColFormsCss = listOf(
+    "body:not(.desktop-webpage-mode) .cbf-grid-2,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-3,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-4,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-5,",
+    "body:not(.desktop-webpage-mode) .step-card-body,",
+    "body:not(.desktop-webpage-mode) .steps-side-by-side-grid,",
+    "body:not(.desktop-webpage-mode) .vm-doc-form-grid,",
+    "body:not(.desktop-webpage-mode) .ati-driver-docs-grid,",
+    "body:not(.desktop-webpage-mode) .acct-modal-grid,",
+    "body:not(.desktop-webpage-mode) .bh-date-custom-grid,",
+    "body:not(.desktop-webpage-mode) .te-date-custom-grid,",
+    "body:not(.desktop-webpage-mode) .ati-info-grid,",
+    "body:not(.desktop-webpage-mode) .ati-summary-grid,",
+    "body:not(.desktop-webpage-mode) form [style*=\"grid-template-columns\"],",
+    "body:not(.desktop-webpage-mode) .crm-form-modal [style*=\"grid-template-columns\"],",
+    "body:not(.desktop-webpage-mode) .modal-body-scroll [style*=\"grid-template-columns\"],",
+    "body:not(.desktop-webpage-mode) .cbf-lead-section-block [style*=\"grid-template-columns\"],",
+    "body:not(.desktop-webpage-mode) .step-card [style*=\"grid-template-columns\"],",
+    "body:not(.desktop-webpage-mode) .acct-modal [style*=\"grid-template-columns\"] {",
+    "  display: grid !important;",
+    "  grid-template-columns: 1fr !important;",
+    "  row-gap: 14px !important;",
+    "  column-gap: 0 !important;",
+    "  width: 100% !important;",
+    "  max-width: 100% !important;",
+    "  align-items: stretch !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .cbf-grid-2 > *,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-3 > *,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-4 > *,",
+    "body:not(.desktop-webpage-mode) .cbf-grid-5 > *,",
+    "body:not(.desktop-webpage-mode) .step-card-body > *,",
+    "body:not(.desktop-webpage-mode) .steps-side-by-side-grid > *,",
+    "body:not(.desktop-webpage-mode) .vm-doc-form-grid > *,",
+    "body:not(.desktop-webpage-mode) .ati-driver-docs-grid > *,",
+    "body:not(.desktop-webpage-mode) .acct-modal-grid > *,",
+    "body:not(.desktop-webpage-mode) .bh-date-custom-grid > *,",
+    "body:not(.desktop-webpage-mode) .te-date-custom-grid > *,",
+    "body:not(.desktop-webpage-mode) .ati-info-grid > *,",
+    "body:not(.desktop-webpage-mode) .ati-summary-grid > *,",
+    "body:not(.desktop-webpage-mode) form [style*=\"grid-template-columns\"] > *,",
+    "body:not(.desktop-webpage-mode) .crm-form-modal [style*=\"grid-template-columns\"] > *,",
+    "body:not(.desktop-webpage-mode) .modal-body-scroll [style*=\"grid-template-columns\"] > *,",
+    "body:not(.desktop-webpage-mode) .step-card [style*=\"grid-template-columns\"] > *,",
+    "body:not(.desktop-webpage-mode) .acct-modal [style*=\"grid-template-columns\"] > * {",
+    "  grid-column: 1 / -1 !important;",
+    "  width: 100% !important;",
+    "  max-width: 100% !important;",
+    "  min-width: 0 !important;",
+    "  box-sizing: border-box !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .field-group {",
+    "  display: flex !important;",
+    "  flex-direction: column !important;",
+    "  width: 100% !important;",
+    "  min-width: 0 !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .cbf-label,",
+    "body:not(.desktop-webpage-mode) .field-label,",
+    "body:not(.desktop-webpage-mode) .vm-field-lbl {",
+    "  display: flex !important;",
+    "  width: 100% !important;",
+    "  margin-bottom: 6px !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .cbf-input-wrap,",
+    "body:not(.desktop-webpage-mode) .cbf-textarea-wrap {",
+    "  width: 100% !important;",
+    "  max-width: 100% !important;",
+    "  min-width: 0 !important;",
+    "  box-sizing: border-box !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .cbf-input-wrap input:not([type=\"checkbox\"]):not([type=\"radio\"]),",
+    "body:not(.desktop-webpage-mode) .cbf-input-wrap select,",
+    "body:not(.desktop-webpage-mode) .cbf-textarea-wrap textarea {",
+    "  flex: 1 1 auto !important;",
+    "  width: 100% !important;",
+    "  min-width: 0 !important;",
+    "  box-sizing: border-box !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) .field-group input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"hidden\"]),",
+    "body:not(.desktop-webpage-mode) .field-group select,",
+    "body:not(.desktop-webpage-mode) .field-group textarea,",
+    "body:not(.desktop-webpage-mode) .acct-modal-grid input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"hidden\"]),",
+    "body:not(.desktop-webpage-mode) .acct-modal-grid select,",
+    "body:not(.desktop-webpage-mode) .acct-modal-grid textarea,",
+    "body:not(.desktop-webpage-mode) .vm-doc-form-grid input:not([type=\"checkbox\"]):not([type=\"radio\"]):not([type=\"hidden\"]),",
+    "body:not(.desktop-webpage-mode) .vm-doc-form-grid select,",
+    "body:not(.desktop-webpage-mode) .vm-doc-form-grid textarea,",
+    "body:not(.desktop-webpage-mode) .crm-form-modal .input-box,",
+    "body:not(.desktop-webpage-mode) .crm-form-modal .select-box,",
+    "body:not(.desktop-webpage-mode) .crm-form-modal .textarea-box {",
+    "  width: 100% !important;",
+    "  max-width: 100% !important;",
+    "  min-width: 0 !important;",
+    "  box-sizing: border-box !important;",
+    "}"
+  ).joinToString(" ")
+
   fun applyViewportMode(wv: WebView?, desktop: Boolean) {
     wv ?: return
     wv.settings.loadWithOverviewMode = desktop
     wv.settings.builtInZoomControls = desktop
     wv.settings.displayZoomControls = false
     wv.isHorizontalScrollBarEnabled = desktop
+    val escapedFormCss = jsEscapeSingleQuoted(androidSingleColFormsCss)
     val js = if (desktop) {
       """
         (function(){
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=1080, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.0, user-scalable=yes'); }
           document.body.classList.add('desktop-webpage-mode');
+          var s = document.getElementById('android-single-col-forms');
+          if(s && s.parentNode){ s.parentNode.removeChild(s); }
           if(typeof closeMobileSidebar==='function'){ closeMobileSidebar(); }
         })();
       """.trimIndent()
@@ -467,6 +570,13 @@ fun EmbeddedWebPagePreviewScreen(
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=device-width, initial-scale=1.0'); }
           document.body.classList.remove('desktop-webpage-mode');
+          var s = document.getElementById('android-single-col-forms');
+          if(!s){
+            s = document.createElement('style');
+            s.id = 'android-single-col-forms';
+            (document.head || document.documentElement).appendChild(s);
+          }
+          s.textContent = '$escapedFormCss';
           window.scrollTo(0, 0);
         })();
       """.trimIndent()

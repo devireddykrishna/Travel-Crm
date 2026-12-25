@@ -470,9 +470,9 @@ fun CompanyRegistrationFormCard(
           }
         }
 
-        Row(
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           OutlinedTextField(
             value = fleetSize,
@@ -489,7 +489,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_fleet_size_input")
           )
           OutlinedTextField(
@@ -507,7 +507,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1.3f)
+              .fillMaxWidth()
               .testTag("company_reg_website_input")
           )
         }
@@ -541,9 +541,9 @@ fun CompanyRegistrationFormCard(
             .testTag("company_reg_owner_input")
         )
 
-        Row(
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           OutlinedTextField(
             value = ownerDesignation,
@@ -560,7 +560,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_owner_designation_input")
           )
           OutlinedTextField(
@@ -578,7 +578,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_owner_phone_input")
           )
         }
@@ -612,9 +612,9 @@ fun CompanyRegistrationFormCard(
             .testTag("company_reg_address_input")
         )
 
-        Row(
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           OutlinedTextField(
             value = city,
@@ -631,7 +631,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_city_input")
           )
           OutlinedTextField(
@@ -648,7 +648,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_state_input")
           )
         }
@@ -682,9 +682,9 @@ fun CompanyRegistrationFormCard(
         icon = Icons.Default.Phone,
         accentColor = Color(0xFF059669)
       ) {
-        Row(
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           OutlinedTextField(
             value = mobileNumber,
@@ -701,7 +701,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_phone_input")
           )
           OutlinedTextField(
@@ -718,7 +718,7 @@ fun CompanyRegistrationFormCard(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("company_reg_alt_phone_input")
           )
         }

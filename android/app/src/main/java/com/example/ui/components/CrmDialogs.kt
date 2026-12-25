@@ -3329,11 +3329,10 @@ fun AddPaymentDialog(
           .testTag("payment_recipient_phone_input")
       )
 
-      // Payment Type Select Tag + Payment Notes Tab right beside it
-      Row(
+      // Payment Type Select Tag + Payment Notes Tab stacked vertically (single-column)
+      Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
+        verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
         FormSelectDropdown(
           selectedValue = paymentCategory,
@@ -3341,7 +3340,7 @@ fun AddPaymentDialog(
           onValueSelected = { paymentCategory = it },
           label = "Payment Type",
           icon = Icons.Default.Payment,
-          modifier = Modifier.weight(1f),
+          modifier = Modifier.fillMaxWidth(),
           testTagName = "payment_category_dropdown"
         )
         FormFieldInput(
@@ -3351,7 +3350,7 @@ fun AddPaymentDialog(
           placeholder = "Enter notes...",
           icon = Icons.Default.ReceiptLong,
           modifier = Modifier
-            .weight(1f)
+            .fillMaxWidth()
             .testTag("payment_notes_input")
         )
       }
