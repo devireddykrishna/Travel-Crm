@@ -281,16 +281,6 @@ fun DashboardOverviewContent(
         }
       }
     }
-
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // Daily, Monthly & Yearly Travel Revenue & Performance Report
-    RevenuePerformanceReportSection(
-      bookings = bookings,
-      vehicles = vehicles,
-      payments = payments,
-      todayDate = todayDate
-    )
   }
 }
 

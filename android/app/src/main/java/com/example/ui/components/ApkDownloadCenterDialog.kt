@@ -543,6 +543,9 @@ fun EmbeddedWebPagePreviewScreen(
     "  max-width: 100% !important;",
     "  min-width: 0 !important;",
     "  box-sizing: border-box !important;",
+    "}",
+    "body:not(.desktop-webpage-mode) #revenue-performance-report {",
+    "  display: none !important;",
     "}"
   ).joinToString(" ")
 
