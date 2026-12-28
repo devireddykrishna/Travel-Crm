@@ -11,11 +11,13 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -26,6 +28,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,16 +78,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.KpiAmberBg
 import com.example.ui.theme.KpiAmberIcon
@@ -107,8 +118,141 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Startup authentication gate state for the embedded Travel CRM WebView.
+ * Always starts as INITIALIZING so neither Login Screen nor Dashboard flashes
+ * before the persisted localStorage / Firebase Auth session finishes restoring.
+ */
+sealed class StartupAuthState {
+  data object INITIALIZING : StartupAuthState()
+  data object AUTHENTICATED : StartupAuthState()
+  data object UNAUTHENTICATED : StartupAuthState()
+  data class ERROR(val message: String) : StartupAuthState()
+}
+
+class StartupAuthViewModel : ViewModel() {
+  private val _authState = MutableStateFlow<StartupAuthState>(StartupAuthState.INITIALIZING)
+  val authState: StateFlow<StartupAuthState> = _authState.asStateFlow()
+
+  private var startupResolved = false
+
+  fun markAuthenticated() {
+    if (startupResolved) return
+    startupResolved = true
+    _authState.value = StartupAuthState.AUTHENTICATED
+  }
+
+  fun markUnauthenticated() {
+    if (startupResolved) return
+    startupResolved = true
+    _authState.value = StartupAuthState.UNAUTHENTICATED
+  }
+
+  fun markError(message: String) {
+    if (startupResolved) return
+    _authState.value = StartupAuthState.ERROR(message)
+  }
+
+  fun retryInitialization() {
+    startupResolved = false
+    _authState.value = StartupAuthState.INITIALIZING
+  }
+}
+
+@Composable
+private fun TravelCrmStartupSplashScreen(
+  authState: StartupAuthState,
+  onRetry: () -> Unit,
+) {
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        brush = Brush.verticalGradient(
+          colors = listOf(SidebarNavy, Color(0xFF0A3FA6), Color(0xFF4A1382))
+        )
+      ),
+    contentAlignment = Alignment.Center
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+      modifier = Modifier.padding(horizontal = 32.dp)
+    ) {
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.White,
+        shadowElevation = 10.dp,
+        modifier = Modifier.size(92.dp)
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.taxi_invoice_logo),
+          contentDescription = "Travel CRM Logo",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+        )
+      }
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        Text(
+          text = "Travel CRM",
+          color = Color.White,
+          fontSize = 26.sp,
+          fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+          text = "Fleet Command Center",
+          color = Color(0xFFBAE6FD),
+          fontSize = 13.sp,
+          fontWeight = FontWeight.SemiBold
+        )
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
+
+      if (authState is StartupAuthState.ERROR) {
+        Text(
+          text = authState.message,
+          color = Color(0xFFFECACA),
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Button(
+          onClick = onRetry,
+          colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+          shape = RoundedCornerShape(10.dp)
+        ) {
+          Text(
+            text = "Retry",
+            color = SidebarNavy,
+            fontWeight = FontWeight.Bold
+          )
+        }
+      } else {
+        CircularProgressIndicator(
+          color = Color.White,
+          trackColor = Color.White.copy(alpha = 0.25f),
+          strokeWidth = 3.dp,
+          modifier = Modifier.size(30.dp)
+        )
+      }
+    }
+  }
+}
 
 const val GITHUB_REPO_SLUG = "devireddykrishna/Travel-Crm"
 const val GITHUB_DIRECT_APK_URL = "https://github.com/devireddykrishna/Travel-Crm/releases/latest/download/FleetCRM-debug.apk"
@@ -375,6 +519,9 @@ fun EmbeddedWebPagePreviewScreen(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val startupAuthViewModel: StartupAuthViewModel = viewModel()
+  val startupAuthState by startupAuthViewModel.authState.collectAsState()
+  val isAuthSettled = startupAuthState is StartupAuthState.AUTHENTICATED || startupAuthState is StartupAuthState.UNAUTHENTICATED
   var statusToast by remember { mutableStateOf<String?>(null) }
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
   var activeQuickTab by remember { mutableStateOf("BOOKING_HISTORY") }
@@ -395,6 +542,7 @@ fun EmbeddedWebPagePreviewScreen(
 
   DisposableEffect(Unit) {
     onDispose {
+      runCatching { CookieManager.getInstance().flush() }
       pendingFileCallback?.onReceiveValue(null)
       pendingFileCallback = null
       webViewRef?.apply {
@@ -406,7 +554,28 @@ fun EmbeddedWebPagePreviewScreen(
     }
   }
 
-  BackHandler(enabled = fullScreenMode && webViewRef?.canGoBack() == true) {
+  // Safety fallback only for pending expired/unreachable Firebase sessions so the Splash Screen
+  // never spins indefinitely. Automatically cancelled as soon as auth resolves.
+  LaunchedEffect(startupAuthState) {
+    if (startupAuthState is StartupAuthState.INITIALIZING) {
+      delay(8000L)
+      val wv = webViewRef
+      if (wv != null && startupAuthViewModel.authState.value is StartupAuthState.INITIALIZING) {
+        wv.evaluateJavascript(
+          "(function(){var a=document.getElementById('app-view');return (a&&window.getComputedStyle(a).display!=='none')?'AUTHENTICATED':'UNAUTHENTICATED';})();"
+        ) { result ->
+          val cleaned = result?.trim('"')
+          if (cleaned == "AUTHENTICATED") {
+            startupAuthViewModel.markAuthenticated()
+          } else {
+            startupAuthViewModel.markUnauthenticated()
+          }
+        }
+      }
+    }
+  }
+
+  BackHandler(enabled = fullScreenMode && isAuthSettled && webViewRef?.canGoBack() == true) {
     webViewRef?.goBack()
   }
 
@@ -835,12 +1004,17 @@ fun EmbeddedWebPagePreviewScreen(
     }
     }
 
-    // 4. CHROME WEB PAGE VIEWPORT (Intercepted local assets over HTTPS origin for ES modules, SW & Firebase CDN compatibility)
-    Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
+    // 4. CHROME WEB PAGE VIEWPORT (Hidden behind branded Splash Screen until startup auth resolves)
+    Box(modifier = Modifier.weight(1f).fillMaxWidth().background(SidebarNavy)) {
       AndroidView(
         modifier = Modifier.fillMaxSize(),
+        update = { wv ->
+          wv.visibility = if (isAuthSettled) View.VISIBLE else View.INVISIBLE
+        },
         factory = { ctx ->
           WebView(ctx).apply {
+            visibility = if (isAuthSettled) View.VISIBLE else View.INVISIBLE
+            setBackgroundColor(android.graphics.Color.parseColor("#091B5E"))
             clearCache(true)
             runCatching {
               val cm = CookieManager.getInstance()
@@ -896,6 +1070,17 @@ fun EmbeddedWebPagePreviewScreen(
                           statusToast = "Download failed: ${err.localizedMessage ?: "error"}"
                         }
                       )
+                    }
+                  }
+                }
+
+                @JavascriptInterface
+                fun onStartupAuthResolved(stateName: String) {
+                  post {
+                    when (stateName) {
+                      "AUTHENTICATED" -> startupAuthViewModel.markAuthenticated()
+                      "UNAUTHENTICATED" -> startupAuthViewModel.markUnauthenticated()
+                      else -> Unit
                     }
                   }
                 }
@@ -1054,9 +1239,21 @@ fun EmbeddedWebPagePreviewScreen(
                 return false
               }
 
+              override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+              ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && startupAuthViewModel.authState.value is StartupAuthState.INITIALIZING) {
+                  startupAuthViewModel.markError("Unable to load Travel CRM. Please check your connection and retry.")
+                }
+              }
+
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (url == null || !url.startsWith("https://fleetcrm.travel/")) return
+                runCatching { CookieManager.getInstance().flush() }
 
                 // Hook window.print() to Android PrintManager so Print/Save PDF buttons work inside WebView
                 view?.evaluateJavascript(
@@ -1089,6 +1286,64 @@ fun EmbeddedWebPagePreviewScreen(
                   view?.evaluateJavascript(initJs, null)
                 }
                 applyViewportMode(view, isDesktopChromeMode)
+
+                // Resolve startup authentication state without any artificial delay.
+                // Keeps the branded Splash Screen up while an existing localStorage / Firebase
+                // session restores so #auth-view (Login Screen) never flashes on reopen.
+                val resolveAuthJs = """
+                  (function(){
+                    if(!window.FleetCrmAndroid || typeof window.FleetCrmAndroid.onStartupAuthResolved !== 'function'){ return; }
+                    if(window.__fleetCrmStartupAuthDone){ return; }
+                    function finish(st){
+                      if(window.__fleetCrmStartupAuthDone){ return; }
+                      window.__fleetCrmStartupAuthDone = true;
+                      if(window.__fleetCrmAuthObserver){ window.__fleetCrmAuthObserver.disconnect(); window.__fleetCrmAuthObserver = null; }
+                      window.FleetCrmAndroid.onStartupAuthResolved(st);
+                    }
+                    function isVisible(el){
+                      return !!(el && window.getComputedStyle(el).display !== 'none');
+                    }
+                    function checkNow(){
+                      var appEl = document.getElementById('app-view');
+                      var forceEl = document.getElementById('force-password-view');
+                      if(isVisible(appEl)){ finish('AUTHENTICATED'); return true; }
+                      if(isVisible(forceEl)){ finish('UNAUTHENTICATED'); return true; }
+                      return false;
+                    }
+                    if(checkNow()){ return; }
+                    var hasSavedSession = false;
+                    var isGoogleSession = false;
+                    try {
+                      var raw = localStorage.getItem('fleetcrm_active_account_session');
+                      if(raw){
+                        var parsed = JSON.parse(raw);
+                        if(parsed && parsed.email){
+                          hasSavedSession = true;
+                          isGoogleSession = (parsed.provider === 'google');
+                        }
+                      }
+                    } catch(_){}
+                    var hasLiveFirebaseUser = false;
+                    try {
+                      hasLiveFirebaseUser = !!(window.FleetCrmCloudSync && typeof window.FleetCrmCloudSync.getCurrentUser === 'function' && window.FleetCrmCloudSync.getCurrentUser());
+                    } catch(_){}
+                    if(!hasSavedSession && !hasLiveFirebaseUser){
+                      finish('UNAUTHENTICATED');
+                      return;
+                    }
+                    // Active localStorage / Google Firebase session exists: wait for #app-view to appear.
+                    var appEl = document.getElementById('app-view');
+                    if(appEl && typeof MutationObserver !== 'undefined'){
+                      window.__fleetCrmAuthObserver = new MutationObserver(function(){ checkNow(); });
+                      window.__fleetCrmAuthObserver.observe(appEl, { attributes: true, attributeFilter: ['style', 'class'] });
+                    }
+                    if(!isGoogleSession && !hasLiveFirebaseUser){
+                      // Non-Google session was not restored by DOMContentLoaded (invalid/expired account entry).
+                      finish('UNAUTHENTICATED');
+                    }
+                  })();
+                """.trimIndent()
+                view?.evaluateJavascript(resolveAuthJs, null)
               }
             }
 
@@ -1120,6 +1375,17 @@ fun EmbeddedWebPagePreviewScreen(
           }
         }
       )
+
+      // Branded Splash Screen stays strictly on top until startup authentication resolves.
+      if (!isAuthSettled) {
+        TravelCrmStartupSplashScreen(
+          authState = startupAuthState,
+          onRetry = {
+            startupAuthViewModel.retryInitialization()
+            webViewRef?.reload()
+          }
+        )
+      }
     }
   }
 }
