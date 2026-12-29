@@ -718,6 +718,519 @@ fun EmbeddedWebPagePreviewScreen(
     "}"
   ).joinToString(" ")
 
+  // Android-app-only Booking History screen design matching the user's reference mockup.
+  // Scoped strictly to body.android-bh-screen:not(.desktop-webpage-mode); zero impact on public/ or other modules.
+  val androidBookingHistoryCss = listOf(
+    "body.android-bh-screen:not(.desktop-webpage-mode),",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .crm-main {",
+    "  background: #F1F6FE !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .crm-main {",
+    "  padding: 12px 14px 118px !important;",
+    "  min-height: 100vh !important;",
+    "  position: relative !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #module-wave-backdrop {",
+    "  display: block !important;",
+    "  position: absolute !important;",
+    "  top: 0 !important;",
+    "  left: 0 !important;",
+    "  right: 0 !important;",
+    "  height: 222px !important;",
+    "  border-radius: 0 !important;",
+    "  background: linear-gradient(155deg, #0047CC 0%, #0066E8 48%, #1584FF 100%) !important;",
+    "  box-shadow: none !important;",
+    "  overflow: hidden !important;",
+    "  z-index: 0 !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #module-wave-backdrop .android-bh-hero-art {",
+    "  position: absolute;",
+    "  inset: 0;",
+    "  width: 100%;",
+    "  height: 100%;",
+    "  display: block;",
+    "  pointer-events: none;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .top-command-bar {",
+    "  position: relative !important;",
+    "  z-index: 5 !important;",
+    "  margin-bottom: 18px !important;",
+    "  min-height: 48px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .blue-drawer-btn {",
+    "  width: 46px !important;",
+    "  height: 46px !important;",
+    "  border-radius: 50% !important;",
+    "  background: #FFFFFF !important;",
+    "  color: #0055E0 !important;",
+    "  border: none !important;",
+    "  box-shadow: 0 6px 16px rgba(0, 32, 110, 0.24) !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #cloud-sync-connect-pill {",
+    "  background: #FFFFFF !important;",
+    "  border: 1.5px solid #F59E0B !important;",
+    "  color: #D97706 !important;",
+    "  padding: 7px 14px !important;",
+    "  box-shadow: 0 4px 12px rgba(0, 32, 110, 0.16) !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #cloud-sync-connect-pill .sync-pill-dot {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #cloud-sync-connect-pill .android-bh-cloud-icon {",
+    "  display: inline-flex !important;",
+    "  align-items: center;",
+    "  color: #EA580C;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #module-top-car-icon {",
+    "  display: inline-flex !important;",
+    "  align-items: center !important;",
+    "  justify-content: center !important;",
+    "  width: 38px !important;",
+    "  height: 30px !important;",
+    "  font-size: 0 !important;",
+    "  margin-left: 2px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-bar {",
+    "  position: relative !important;",
+    "  z-index: 4 !important;",
+    "  background: transparent !important;",
+    "  border: none !important;",
+    "  box-shadow: none !important;",
+    "  padding: 0 2px !important;",
+    "  margin: 0 0 28px 0 !important;",
+    "  display: block !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-left {",
+    "  display: flex !important;",
+    "  align-items: center !important;",
+    "  gap: 16px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-bar .back-white-btn,",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-breadcrumb {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-icon-tile {",
+    "  width: 58px !important;",
+    "  height: 58px !important;",
+    "  min-width: 58px !important;",
+    "  border-radius: 50% !important;",
+    "  background: radial-gradient(circle at 35% 30%, #3BA8FF 0%, #0A66EE 70%, #0052D4 100%) !important;",
+    "  border: 2px solid rgba(186, 230, 253, 0.55) !important;",
+    "  box-shadow: 0 8px 20px rgba(0, 32, 110, 0.25) !important;",
+    "  color: #FFFFFF !important;",
+    "  display: flex !important;",
+    "  align-items: center !important;",
+    "  justify-content: center !important;",
+    "  position: relative !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-icon-tile svg {",
+    "  width: 28px !important;",
+    "  height: 28px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-left > div:last-child {",
+    "  border-left: 1px solid rgba(255, 255, 255, 0.42) !important;",
+    "  padding-left: 16px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-title {",
+    "  color: #FFFFFF !important;",
+    "  font-size: 26px !important;",
+    "  font-weight: 800 !important;",
+    "  line-height: 1.15 !important;",
+    "  margin: 0 !important;",
+    "  letter-spacing: -0.02em !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-subtitle {",
+    "  color: rgba(255, 255, 255, 0.92);",
+    "  font-size: 14.5px;",
+    "  font-weight: 500;",
+    "  margin-top: 3px;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-hero-controls {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode):not(.android-bh-empty) .bh-hero-controls {",
+    "  display: flex !important;",
+    "  gap: 8px !important;",
+    "  margin-top: 14px !important;",
+    "  width: 100% !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode):not(.android-bh-empty) .bh-hero-controls .bh-new-booking-btn {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode):not(.android-bh-empty) .bh-search-wrap {",
+    "  flex: 1 1 auto !important;",
+    "  background: rgba(255, 255, 255, 0.96) !important;",
+    "  border-radius: 12px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-filter-panel {",
+    "  position: relative !important;",
+    "  z-index: 4 !important;",
+    "  background: #FFFFFF !important;",
+    "  border-radius: 20px !important;",
+    "  border: 1px solid #E2ECF9 !important;",
+    "  box-shadow: 0 8px 24px rgba(15, 45, 110, 0.08) !important;",
+    "  padding: 14px !important;",
+    "  margin-bottom: 16px !important;",
+    "  display: flex !important;",
+    "  flex-direction: column !important;",
+    "  gap: 12px !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-filter-bar-row {",
+    "  display: grid !important;",
+    "  grid-template-columns: 1fr 1fr !important;",
+    "  gap: 10px !important;",
+    "  width: 100% !important;",
+    "  align-items: center !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #booking-history-tabs-anchor .bh-tab-pill {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-status-wrap {",
+    "  position: relative;",
+    "  display: flex;",
+    "  align-items: center;",
+    "  width: 100%;",
+    "  height: 44px;",
+    "  border-radius: 13px;",
+    "  background: linear-gradient(135deg, #0066F5 0%, #0052D4 100%);",
+    "  box-shadow: 0 4px 12px rgba(0, 88, 223, 0.24);",
+    "  color: #FFFFFF;",
+    "  padding: 0 12px;",
+    "  gap: 8px;",
+    "  box-sizing: border-box;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-status-select {",
+    "  appearance: none;",
+    "  -webkit-appearance: none;",
+    "  background: transparent;",
+    "  border: none;",
+    "  color: #FFFFFF;",
+    "  font-size: 13.5px;",
+    "  font-weight: 700;",
+    "  width: 100%;",
+    "  height: 100%;",
+    "  outline: none;",
+    "  padding-right: 16px;",
+    "  cursor: pointer;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-status-select option {",
+    "  color: #0F172A;",
+    "  background: #FFFFFF;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-status-chev {",
+    "  position: absolute;",
+    "  right: 10px;",
+    "  pointer-events: none;",
+    "  color: #FFFFFF;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-date-dropdown-wrap {",
+    "  width: 100% !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-date-btn {",
+    "  width: 100% !important;",
+    "  height: 44px !important;",
+    "  border-radius: 13px !important;",
+    "  background: #FFFFFF !important;",
+    "  border: 1.5px solid #E2E8F0 !important;",
+    "  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;",
+    "  color: #0F172A !important;",
+    "  font-size: 13.5px !important;",
+    "  font-weight: 700 !important;",
+    "  padding: 0 12px !important;",
+    "  justify-content: space-between !important;",
+    "  white-space: nowrap !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .bh-date-popover {",
+    "  right: 0 !important;",
+    "  left: auto !important;",
+    "  z-index: 40 !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-new-btn {",
+    "  width: 100%;",
+    "  height: 48px;",
+    "  border: none;",
+    "  border-radius: 14px;",
+    "  background: linear-gradient(135deg, #0066F5 0%, #0052D4 100%);",
+    "  color: #FFFFFF;",
+    "  font-size: 16px;",
+    "  font-weight: 800;",
+    "  display: flex;",
+    "  align-items: center;",
+    "  justify-content: center;",
+    "  gap: 10px;",
+    "  box-shadow: 0 6px 16px rgba(0, 88, 223, 0.28);",
+    "  cursor: pointer;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #booking-history-cards-anchor {",
+    "  position: relative !important;",
+    "  z-index: 3 !important;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-empty-card {",
+    "  background: #FFFFFF !important;",
+    "  border-radius: 24px !important;",
+    "  border: 1px solid #E5EEF9 !important;",
+    "  box-shadow: 0 10px 28px rgba(15, 45, 110, 0.08) !important;",
+    "  padding: 36px 22px 38px !important;",
+    "  text-align: center !important;",
+    "  display: flex;",
+    "  flex-direction: column;",
+    "  align-items: center;",
+    "  justify-content: center;",
+    "  gap: 12px;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-empty-title {",
+    "  font-size: 22px;",
+    "  font-weight: 800;",
+    "  color: #0F172A;",
+    "  margin: 4px 0 0 0;",
+    "  letter-spacing: -0.015em;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) .android-bh-empty-sub {",
+    "  font-size: 15.5px;",
+    "  font-weight: 500;",
+    "  color: #475569;",
+    "  line-height: 1.45;",
+    "  margin: 0;",
+    "  max-width: 260px;",
+    "}",
+    "body.android-bh-screen:not(.desktop-webpage-mode) #android-bh-skyline-footer {",
+    "  position: fixed;",
+    "  left: 0;",
+    "  right: 0;",
+    "  bottom: 0;",
+    "  width: 100%;",
+    "  height: 112px;",
+    "  pointer-events: none;",
+    "  z-index: 1;",
+    "  display: block;",
+    "}",
+    "body.android-bh-screen.android-bh-form-open:not(.desktop-webpage-mode) #android-bh-skyline-footer {",
+    "  display: none !important;",
+    "}",
+    "body.android-bh-screen.android-bh-form-open.android-bh-empty:not(.desktop-webpage-mode) #booking-history-cards-anchor {",
+    "  display: none !important;",
+    "}",
+    "#cloud-sync-connect-pill .android-bh-cloud-icon {",
+    "  display: none;",
+    "}"
+  ).joinToString(" ")
+
+  val androidBookingHistoryEnhancerJs = """
+    (function(){
+      if(window.__androidBhInstalled){
+        if(typeof window.__androidBhSync === 'function'){ window.__androidBhSync(); }
+        return;
+      }
+      window.__androidBhInstalled = true;
+      var HERO_ART_SVG = '<svg class="android-bh-hero-art" viewBox="0 0 400 222" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
+        '<g opacity="0.16" fill="#93C5FD">' +
+          '<path d="M98 68c16-14 42-22 68-18 18 2 30 14 48 16 14 2 22-8 38-6 18 2 34 12 46 26 8 9 10 22 4 30-8 10-22 6-30 14-6 6-4 18-14 22-12 5-28-4-40-10-16-8-34-4-48 8-10 8-26 14-38 8-12-6-10-24-22-34-12-10-32-12-34-26-2-12 10-20 22-30Z"/>' +
+          '<path d="M276 112c10-6 26-8 38-2 10 6 18 18 14 28-4 10-18 14-28 10-12-4-20-16-24-26Z"/>' +
+          '<path d="M36 92c12-8 26-6 36 2 8 8 10 22 4 32-8 12-24 14-34 6-10-8-14-30-6-40Z"/>' +
+        '</g>' +
+        '<path d="M312 64 Q358 76 404 98" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<g transform="translate(308,54) rotate(14)" fill="#FFFFFF">' +
+          '<path d="M0 9 L14 6 L22 0 L25 1 L20 7 L29 7 L32 3 L34 4 L32 9 L34 14 L32 15 L29 11 L20 11 L25 17 L22 18 L14 12 L0 9 Z" transform="scale(0.85)"/>' +
+        '</g>' +
+        '<path d="M0 190 Q105 224 215 196 Q320 170 400 188 L400 222 L0 222 Z" fill="#DCEEFF"/>' +
+        '<path d="M0 202 Q110 232 220 206 Q325 182 400 198 L400 222 L0 222 Z" fill="#F1F6FE"/>' +
+      '</svg>';
+
+      var RED_CAR_SVG = '<svg viewBox="0 0 40 28" width="36" height="26" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M8 14 L12 6 C13 4.5 14.5 4 16 4 H24 C25.5 4 27 4.5 28 6 L32 14 Z" fill="#DC2626"/>' +
+        '<path d="M12.5 13 L14.8 7.5 C15.2 6.6 16 6.2 17 6.2 H23 C24 6.2 24.8 6.6 25.2 7.5 L27.5 13 Z" fill="#E0F2FE"/>' +
+        '<rect x="3" y="13" width="34" height="9" rx="4" fill="#EF4444"/>' +
+        '<rect x="6" y="15.5" width="5" height="3" rx="1.2" fill="#FEF08A"/>' +
+        '<rect x="29" y="15.5" width="5" height="3" rx="1.2" fill="#FEF08A"/>' +
+        '<circle cx="11" cy="22" r="4.2" fill="#1E293B"/>' +
+        '<circle cx="11" cy="22" r="2" fill="#CBD5E1"/>' +
+        '<circle cx="29" cy="22" r="4.2" fill="#1E293B"/>' +
+        '<circle cx="29" cy="22" r="2" fill="#CBD5E1"/>' +
+      '</svg>';
+
+      var CLOUD_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96ZM12 10l4 4h-2.5v3h-3v-3H8l4-4Z"/>' +
+      '</svg>';
+
+      var CAL_WHITE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+      var CHEV_WHITE_SVG = '<svg class="android-bh-status-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+      var CAR_WHITE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1a1.5 1.5 0 0 1-3 0H8a1.5 1.5 0 0 1-3 0H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1Zm2.3 0h9.4l-1.1-3.4a.5.5 0 0 0-.5-.4H8.9a.5.5 0 0 0-.5.4L7.3 11ZM7 15.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6Zm10 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6Z"/></svg>';
+
+      var EMPTY_ILLUST_SVG = '<svg viewBox="0 0 240 170" width="220" height="156" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M40 128 C22 100 32 50 74 34 C112 20 164 26 196 58 C226 88 214 134 176 146 C132 160 62 160 40 128 Z" fill="#DDEEFF"/>' +
+        '<g stroke="#2B8CFF" stroke-width="4.5" stroke-linecap="round">' +
+          '<line x1="176" y1="36" x2="188" y2="20"/>' +
+          '<line x1="189" y1="48" x2="210" y2="40"/>' +
+          '<line x1="194" y1="62" x2="214" y2="62"/>' +
+        '</g>' +
+        '<g transform="rotate(-7 108 92)">' +
+          '<rect x="54" y="42" width="108" height="98" rx="18" fill="#FFFFFF" stroke="#0066FF" stroke-width="8"/>' +
+          '<path d="M54 62 Q54 42 74 42 H142 Q162 42 162 62 V72 H54 Z" fill="#0066FF"/>' +
+          '<rect x="74" y="28" width="11" height="24" rx="5.5" fill="#004FC7"/>' +
+          '<rect x="103" y="28" width="11" height="24" rx="5.5" fill="#004FC7"/>' +
+          '<rect x="132" y="28" width="11" height="24" rx="5.5" fill="#004FC7"/>' +
+          '<g fill="#B6C6DC">' +
+            '<rect x="70" y="84" width="13" height="12" rx="3"/><rect x="90" y="84" width="13" height="12" rx="3"/><rect x="110" y="84" width="13" height="12" rx="3"/><rect x="130" y="84" width="13" height="12" rx="3"/>' +
+            '<rect x="70" y="103" width="13" height="12" rx="3"/><rect x="90" y="103" width="13" height="12" rx="3"/><rect x="110" y="103" width="13" height="12" rx="3"/><rect x="130" y="103" width="13" height="12" rx="3"/>' +
+            '<rect x="70" y="122" width="13" height="10" rx="3"/><rect x="90" y="122" width="13" height="10" rx="3"/>' +
+          '</g>' +
+        '</g>' +
+        '<g>' +
+          '<line x1="164" y1="126" x2="184" y2="148" stroke="#0048B8" stroke-width="11" stroke-linecap="round"/>' +
+          '<circle cx="148" cy="108" r="28" fill="#FFFFFF" stroke="#005CE6" stroke-width="7"/>' +
+          '<circle cx="148" cy="108" r="21" fill="#F2F8FF"/>' +
+          '<path d="M135 98 A16 16 0 0 1 154 91" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>' +
+        '</g>' +
+      '</svg>';
+
+      var SKYLINE_SVG = '<svg viewBox="0 0 400 112" preserveAspectRatio="none" width="100%" height="112" xmlns="http://www.w3.org/2000/svg">' +
+        '<g fill="#9AC7FF" opacity="0.68">' +
+          '<path d="M0 90 L0 64 L16 64 L16 54 L24 44 L32 54 L32 64 L44 64 L44 50 C44 36 62 28 62 28 C62 28 80 36 80 50 L80 64 L92 64 L92 48 L100 42 L108 48 L108 64 L124 64 L124 58 L138 58 L138 42 C138 28 158 18 158 18 C158 18 178 28 178 42 L178 58 L194 58 L194 46 L212 46 L212 58 L224 58 L224 26 L244 26 L244 58 L254 58 L254 44 L268 44 L268 58 L286 58 L286 30 L294 24 L302 30 L302 58 L318 58 L318 46 C318 32 338 20 338 20 C338 20 358 32 358 46 L358 58 L374 58 L374 44 L388 44 L388 58 L400 58 L400 90 Z"/>' +
+        '</g>' +
+        '<path d="M0 78 Q95 66 205 82 Q310 96 400 72 L400 112 L0 112 Z" fill="#0055E0"/>' +
+        '<path d="M0 87 Q105 74 215 90 Q320 105 400 82 L400 112 L0 112 Z" fill="#FFFFFF" opacity="0.9"/>' +
+        '<path d="M0 91 Q105 78 215 94 Q320 109 400 86 L400 112 L0 112 Z" fill="#004FC7"/>' +
+      '</svg>';
+
+      var syncing = false;
+      function syncBh(){
+        if(syncing) return;
+        if(document.body.classList.contains('desktop-webpage-mode')){
+          document.body.classList.remove('android-bh-screen', 'android-bh-empty', 'android-bh-form-open');
+          var sf = document.getElementById('android-bh-skyline-footer');
+          if(sf && sf.parentNode) sf.parentNode.removeChild(sf);
+          var ciDesk = document.querySelector('#cloud-sync-connect-pill .android-bh-cloud-icon');
+          if(ciDesk && ciDesk.parentNode) ciDesk.parentNode.removeChild(ciDesk);
+          var carDesk = document.getElementById('module-top-car-icon');
+          if(carDesk && carDesk.dataset && typeof carDesk.dataset.androidBhOrig !== 'undefined'){
+            carDesk.innerHTML = carDesk.dataset.androidBhOrig;
+            delete carDesk.dataset.androidBhOrig;
+          }
+          return;
+        }
+        var section = document.getElementById('section-content');
+        var isBh = !!(section && section.querySelector('.bh-hero-bar') && document.getElementById('booking-history-cards-anchor'));
+        if(!isBh){
+          document.body.classList.remove('android-bh-screen', 'android-bh-empty', 'android-bh-form-open');
+          var oldFooter = document.getElementById('android-bh-skyline-footer');
+          if(oldFooter && oldFooter.parentNode) oldFooter.parentNode.removeChild(oldFooter);
+          var oldCi = document.querySelector('#cloud-sync-connect-pill .android-bh-cloud-icon');
+          if(oldCi && oldCi.parentNode) oldCi.parentNode.removeChild(oldCi);
+          var oldCar = document.getElementById('module-top-car-icon');
+          if(oldCar && oldCar.dataset && typeof oldCar.dataset.androidBhOrig !== 'undefined'){
+            oldCar.innerHTML = oldCar.dataset.androidBhOrig;
+            delete oldCar.dataset.androidBhOrig;
+          }
+          return;
+        }
+        syncing = true;
+        try {
+          document.body.classList.add('android-bh-screen');
+          var hasForm = !!section.querySelector('.cbf-card, .cbf-section, form');
+          document.body.classList.toggle('android-bh-form-open', hasForm);
+          var isEmpty = (typeof state !== 'undefined' && Array.isArray(state.bookings) && state.bookings.length === 0);
+          document.body.classList.toggle('android-bh-empty', isEmpty);
+
+          var wave = document.getElementById('module-wave-backdrop');
+          if(wave && !wave.querySelector('.android-bh-hero-art')){
+            wave.insertAdjacentHTML('beforeend', HERO_ART_SVG);
+          }
+
+          var car = document.getElementById('module-top-car-icon');
+          if(car && !car.querySelector('svg')){
+            if(typeof car.dataset.androidBhOrig === 'undefined'){ car.dataset.androidBhOrig = car.innerHTML; }
+            car.innerHTML = RED_CAR_SVG;
+          }
+
+          var syncBtn = document.getElementById('cloud-sync-connect-pill');
+          if(syncBtn && !syncBtn.querySelector('.android-bh-cloud-icon')){
+            var ci = document.createElement('span');
+            ci.className = 'android-bh-cloud-icon';
+            ci.innerHTML = CLOUD_SVG;
+            syncBtn.insertBefore(ci, syncBtn.firstChild);
+          }
+
+          var titleWrap = section.querySelector('.bh-hero-left > div:last-child');
+          if(titleWrap && !titleWrap.querySelector('.android-bh-subtitle')){
+            var sub = document.createElement('div');
+            sub.className = 'android-bh-subtitle';
+            sub.textContent = 'Manage your bookings';
+            titleWrap.appendChild(sub);
+          }
+
+          var tabsAnchor = document.getElementById('booking-history-tabs-anchor');
+          if(tabsAnchor && !tabsAnchor.querySelector('.android-bh-status-wrap')){
+            var curStatus = (typeof state !== 'undefined' && state.bookingHistoryStatus) ? state.bookingHistoryStatus : 'ALL';
+            var wrap = document.createElement('div');
+            wrap.className = 'android-bh-status-wrap';
+            wrap.innerHTML = CAL_WHITE_SVG +
+              '<select id="android-bh-status-select" class="android-bh-status-select" aria-label="Filter bookings by status">' +
+                '<option value="ALL">All Bookings</option>' +
+                '<option value="Completed">Completed</option>' +
+                '<option value="Ongoing">Ongoing</option>' +
+                '<option value="Upcoming">Upcoming</option>' +
+                '<option value="Cancelled">Cancelled</option>' +
+              '</select>' +
+              CHEV_WHITE_SVG;
+            tabsAnchor.appendChild(wrap);
+            var sel = wrap.querySelector('select');
+            if(sel){
+              sel.value = curStatus;
+              sel.onchange = function(){
+                if(typeof setBookingHistoryStatus === 'function'){ setBookingHistoryStatus(this.value); }
+              };
+            }
+          } else {
+            var existingSel = document.getElementById('android-bh-status-select');
+            if(existingSel && typeof state !== 'undefined'){
+              var wanted = state.bookingHistoryStatus || 'ALL';
+              if(existingSel.value !== wanted) existingSel.value = wanted;
+            }
+          }
+
+          var panel = section.querySelector('.bh-filter-panel');
+          if(panel && !panel.querySelector('.android-bh-new-btn')){
+            var nb = document.createElement('button');
+            nb.type = 'button';
+            nb.className = 'android-bh-new-btn';
+            nb.innerHTML = CAR_WHITE_SVG + '<span>+ New Booking</span>';
+            nb.onclick = function(){
+              if(typeof openBookingModal === 'function'){ openBookingModal(null, false); }
+            };
+            panel.appendChild(nb);
+          }
+
+          var cardsAnchor = document.getElementById('booking-history-cards-anchor');
+          if(isEmpty && cardsAnchor && !cardsAnchor.querySelector('.android-bh-empty-card')){
+            cardsAnchor.innerHTML =
+              '<div class="android-bh-empty-card">' +
+                EMPTY_ILLUST_SVG +
+                '<h3 class="android-bh-empty-title">No saved bookings yet.</h3>' +
+                '<p class="android-bh-empty-sub">Click + New Booking to open<br/>the Cab Booking Form.</p>' +
+              '</div>';
+          }
+
+          var footer = document.getElementById('android-bh-skyline-footer');
+          if(!footer){
+            footer = document.createElement('div');
+            footer.id = 'android-bh-skyline-footer';
+            footer.innerHTML = SKYLINE_SVG;
+            document.body.appendChild(footer);
+          }
+        } finally {
+          syncing = false;
+        }
+      }
+      window.__androidBhSync = syncBh;
+      syncBh();
+      var target = document.getElementById('section-content') || document.body;
+      if(typeof MutationObserver !== 'undefined'){
+        window.__androidBhObserver = new MutationObserver(function(){ syncBh(); });
+        window.__androidBhObserver.observe(target, { childList: true, subtree: false });
+      }
+    })();
+  """.trimIndent()
+
   fun applyViewportMode(wv: WebView?, desktop: Boolean) {
     wv ?: return
     wv.settings.loadWithOverviewMode = desktop
@@ -725,14 +1238,27 @@ fun EmbeddedWebPagePreviewScreen(
     wv.settings.displayZoomControls = false
     wv.isHorizontalScrollBarEnabled = desktop
     val escapedFormCss = jsEscapeSingleQuoted(androidSingleColFormsCss)
+    val escapedBhCss = jsEscapeSingleQuoted(androidBookingHistoryCss)
     val js = if (desktop) {
       """
         (function(){
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=1080, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.0, user-scalable=yes'); }
           document.body.classList.add('desktop-webpage-mode');
+          document.body.classList.remove('android-bh-screen', 'android-bh-empty', 'android-bh-form-open');
           var s = document.getElementById('android-single-col-forms');
           if(s && s.parentNode){ s.parentNode.removeChild(s); }
+          var b = document.getElementById('android-booking-history-theme');
+          if(b && b.parentNode){ b.parentNode.removeChild(b); }
+          var sf = document.getElementById('android-bh-skyline-footer');
+          if(sf && sf.parentNode){ sf.parentNode.removeChild(sf); }
+          var ci = document.querySelector('#cloud-sync-connect-pill .android-bh-cloud-icon');
+          if(ci && ci.parentNode){ ci.parentNode.removeChild(ci); }
+          var car = document.getElementById('module-top-car-icon');
+          if(car && car.dataset && typeof car.dataset.androidBhOrig !== 'undefined'){
+            car.innerHTML = car.dataset.androidBhOrig;
+            delete car.dataset.androidBhOrig;
+          }
           if(typeof closeMobileSidebar==='function'){ closeMobileSidebar(); }
         })();
       """.trimIndent()
@@ -749,6 +1275,14 @@ fun EmbeddedWebPagePreviewScreen(
             (document.head || document.documentElement).appendChild(s);
           }
           s.textContent = '$escapedFormCss';
+          var b = document.getElementById('android-booking-history-theme');
+          if(!b){
+            b = document.createElement('style');
+            b.id = 'android-booking-history-theme';
+            (document.head || document.documentElement).appendChild(b);
+          }
+          b.textContent = '$escapedBhCss';
+          $androidBookingHistoryEnhancerJs
           window.scrollTo(0, 0);
         })();
       """.trimIndent()
