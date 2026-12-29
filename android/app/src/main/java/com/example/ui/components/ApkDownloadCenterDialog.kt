@@ -1370,40 +1370,73 @@ fun EmbeddedWebPagePreviewScreen(
     "  border: 1px solid #E2ECF9 !important;",
     "  border-radius: 18px !important;",
     "  box-shadow: 0 8px 22px rgba(15, 45, 110, 0.08) !important;",
-    "  padding: 11px !important;",
-    "  margin-bottom: 14px !important;",
+    "  padding: 10px !important;",
+    "  margin: 0 0 10px 0 !important;",
     "  display: flex !important;",
     "  flex-direction: column !important;",
-    "  gap: 9px !important;",
+    "  align-items: stretch !important;",
+    "  gap: 8px !important;",
     "  width: 100% !important;",
+    "  height: auto !important;",
+    "  min-height: 0 !important;",
     "  box-sizing: border-box !important;",
     "}",
     "body.android-ih-screen:not(.desktop-webpage-mode) .ih-search-wrap {",
+    "  position: relative !important;",
+    "  flex: 0 0 48px !important;",
     "  width: 100% !important;",
     "  min-width: 0 !important;",
     "  max-width: 100% !important;",
-    "  height: 42px !important;",
+    "  height: 48px !important;",
+    "  min-height: 48px !important;",
+    "  max-height: 48px !important;",
     "  border-radius: 12px !important;",
     "  border: 1px solid #DCE5F2 !important;",
     "  background: #FFFFFF !important;",
     "  box-sizing: border-box !important;",
     "  display: flex !important;",
     "  align-items: center !important;",
+    "  gap: 8px !important;",
     "  padding: 0 12px !important;",
+    "  margin: 0 !important;",
+    "}",
+    "body.android-ih-screen:not(.desktop-webpage-mode) .ih-search-icon {",
+    "  position: static !important;",
+    "  left: auto !important;",
+    "  top: auto !important;",
+    "  transform: none !important;",
+    "  flex: 0 0 auto !important;",
+    "  display: inline-flex !important;",
+    "  align-items: center !important;",
+    "  justify-content: center !important;",
+    "  margin: 0 !important;",
+    "  padding: 0 !important;",
+    "  color: #334155 !important;",
     "}",
     "body.android-ih-screen:not(.desktop-webpage-mode) .ih-search-input {",
+    "  flex: 1 1 auto !important;",
     "  width: 100% !important;",
-    "  font-size: 13px !important;",
+    "  min-width: 0 !important;",
+    "  height: 100% !important;",
+    "  min-height: 0 !important;",
+    "  padding: 0 !important;",
+    "  margin: 0 !important;",
+    "  font-size: 13.5px !important;",
+    "  line-height: 1.2 !important;",
     "  background: transparent !important;",
     "  border: none !important;",
+    "  box-shadow: none !important;",
     "  outline: none !important;",
     "  color: #0F172A !important;",
     "}",
     "body.android-ih-screen:not(.desktop-webpage-mode) .ih-filter-controls {",
+    "  flex: 0 0 auto !important;",
     "  display: grid !important;",
     "  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;",
     "  gap: 7px !important;",
     "  width: 100% !important;",
+    "  margin: 0 !important;",
+    "  padding: 0 !important;",
     "  align-items: center !important;",
     "}",
     "body.android-ih-screen:not(.desktop-webpage-mode) .ih-date-dropdown-wrap {",
@@ -1415,7 +1448,8 @@ fun EmbeddedWebPagePreviewScreen(
     "body.android-ih-screen:not(.desktop-webpage-mode) .ih-select-pill-wrap {",
     "  width: 100% !important;",
     "  min-width: 0 !important;",
-    "  height: 36px !important;",
+    "  height: 38px !important;",
+    "  min-height: 38px !important;",
     "  border-radius: 11px !important;",
     "  border: 1px solid #D8E3F2 !important;",
     "  background: #FFFFFF !important;",
@@ -2619,8 +2653,33 @@ fun EmbeddedWebPagePreviewScreen(
     "    padding-left: 0;",
     "  }",
     "}",
+    "body.android-gt-screen:not(.desktop-webpage-mode).android-gt-pdf-downloading #modal-backdrop,",
+    "body.android-gt-screen:not(.desktop-webpage-mode) #modal-backdrop.agt-no-overlay,",
+    "body.android-gt-screen:not(.desktop-webpage-mode) .mobile-sidebar-backdrop:not(.open) {",
+    "  display: none !important;",
+    "  background: transparent !important;",
+    "  opacity: 0 !important;",
+    "  visibility: hidden !important;",
+    "  pointer-events: none !important;",
+    "}",
+    "body.android-gt-screen:not(.desktop-webpage-mode) #android-gt-pdf-toast {",
+    "  position: fixed !important;",
+    "  left: 50% !important;",
+    "  bottom: 18px !important;",
+    "  transform: translateX(-50%) !important;",
+    "  z-index: 30 !important;",
+    "  background: #0F2B5B !important;",
+    "  color: #FFFFFF !important;",
+    "  border-radius: 999px !important;",
+    "  padding: 7px 14px !important;",
+    "  font-size: 12px !important;",
+    "  font-weight: 800 !important;",
+    "  white-space: nowrap !important;",
+    "  pointer-events: none !important;",
+    "  box-shadow: 0 4px 14px rgba(15, 43, 91, 0.24) !important;",
+    "}",
     "@media print {",
-    "  #android-bh-skyline-footer, .android-bh-hero-art {",
+    "  #android-bh-skyline-footer, .android-bh-hero-art, #android-gt-pdf-toast {",
     "    display: none !important;",
     "  }",
     "}"
@@ -2836,11 +2895,122 @@ fun EmbeddedWebPagePreviewScreen(
           syncingGt = false;
         }
       }
+      function removeGstPdfToast(){
+        if(window.__androidGtToastTimer){ clearTimeout(window.__androidGtToastTimer); window.__androidGtToastTimer = null; }
+        var t = document.getElementById('android-gt-pdf-toast');
+        if(t && t.parentNode) t.parentNode.removeChild(t);
+      }
+      function showGstPdfToast(msg, autoMs){
+        removeGstPdfToast();
+        var t = document.createElement('div');
+        t.id = 'android-gt-pdf-toast';
+        t.setAttribute('role', 'status');
+        t.textContent = msg;
+        document.body.appendChild(t);
+        if(autoMs && autoMs > 0){
+          window.__androidGtToastTimer = setTimeout(function(){ removeGstPdfToast(); }, autoMs);
+        }
+      }
+      function clearGstOverlays(){
+        var mb = document.getElementById('modal-backdrop');
+        if(mb){
+          mb.classList.remove('open');
+          mb.classList.remove('agt-no-overlay');
+          var mc = document.getElementById('modal-container');
+          if(mc && /gst\s*tax\s*details\s*statement/i.test(String(mc.innerHTML || ''))){
+            mc.innerHTML = '';
+          }
+        }
+        var sbs = document.querySelectorAll('.mobile-sidebar-backdrop.open');
+        for(var i = 0; i < sbs.length; i++){ sbs[i].classList.remove('open'); }
+      }
+      function finishGstDirectPdf(msg, autoMs){
+        window.__androidGtSuppressPreview = false;
+        if(window.__androidGtPdfSafetyTimer){ clearTimeout(window.__androidGtPdfSafetyTimer); window.__androidGtPdfSafetyTimer = null; }
+        document.body.classList.remove('android-gt-pdf-downloading');
+        clearGstOverlays();
+        if(msg){ showGstPdfToast(msg, autoMs || 1800); } else { removeGstPdfToast(); }
+      }
+      function installGstPdfNoOverlayGuard(){
+        if(typeof window.openPreviewSheetModal === 'function' && !window.__androidGtOrigOpenPreview){
+          window.__androidGtOrigOpenPreview = window.openPreviewSheetModal;
+          window.openPreviewSheetModal = function(title, sheetHtml, downloadFileName){
+            var onGt = document.body.classList.contains('android-gt-screen') && !document.body.classList.contains('desktop-webpage-mode');
+            var isGstPreview = /gst\s*tax\s*details/i.test(String(title || '')) || /gst_tax_details/i.test(String(downloadFileName || ''));
+            if(window.__androidGtSuppressPreview || (onGt && isGstPreview)){
+              clearGstOverlays();
+              return;
+            }
+            return window.__androidGtOrigOpenPreview.apply(this, arguments);
+          };
+        }
+        if(typeof window.downloadGstStatementDoc === 'function' && !window.__androidGtOrigDownloadGst){
+          window.__androidGtOrigDownloadGst = window.downloadGstStatementDoc;
+          window.downloadGstStatementDoc = function(){
+            var onGt = document.body.classList.contains('android-gt-screen') && !document.body.classList.contains('desktop-webpage-mode');
+            if(!onGt){
+              return window.__androidGtOrigDownloadGst.apply(this, arguments);
+            }
+            clearGstOverlays();
+            window.__androidGtSuppressPreview = true;
+            document.body.classList.add('android-gt-pdf-downloading');
+            var mb = document.getElementById('modal-backdrop');
+            if(mb) mb.classList.add('agt-no-overlay');
+            showGstPdfToast('Downloading GST PDF...', 0);
+            if(window.__androidGtPdfSafetyTimer){ clearTimeout(window.__androidGtPdfSafetyTimer); }
+            window.__androidGtPdfSafetyTimer = setTimeout(function(){ finishGstDirectPdf('', 0); }, 4000);
+
+            var origTrigger = window.triggerStandaloneDocDownload;
+            var capturedPromise = null;
+            if(typeof origTrigger === 'function'){
+              window.triggerStandaloneDocDownload = function(){
+                window.triggerStandaloneDocDownload = origTrigger;
+                try {
+                  var res = origTrigger.apply(this, arguments);
+                  if(res && typeof res.then === 'function'){ capturedPromise = res; }
+                  return res;
+                } catch(err){
+                  finishGstDirectPdf('PDF download failed', 2000);
+                  throw err;
+                }
+              };
+            }
+            try {
+              var out = window.__androidGtOrigDownloadGst.apply(this, arguments);
+              if(capturedPromise){
+                capturedPromise.then(function(){
+                  finishGstDirectPdf('GST PDF downloaded', 1800);
+                }, function(){
+                  finishGstDirectPdf('PDF download failed', 2000);
+                });
+              } else {
+                setTimeout(function(){ finishGstDirectPdf('GST PDF downloaded', 1600); }, 350);
+              }
+              return out;
+            } catch(e){
+              finishGstDirectPdf('PDF download failed', 2000);
+              return;
+            } finally {
+              if(typeof origTrigger === 'function' && window.triggerStandaloneDocDownload !== origTrigger){
+                window.triggerStandaloneDocDownload = origTrigger;
+              }
+              window.__androidGtSuppressPreview = false;
+              clearGstOverlays();
+            }
+          };
+        }
+      }
+
       window.__androidGtSync = syncGt;
+      window.__androidGtInstallPdfGuard = installGstPdfNoOverlayGuard;
+      installGstPdfNoOverlayGuard();
       syncGt();
       var target = document.getElementById('section-content') || document.body;
       if(typeof MutationObserver !== 'undefined'){
-        window.__androidGtObserver = new MutationObserver(function(){ syncGt(); });
+        window.__androidGtObserver = new MutationObserver(function(){
+          installGstPdfNoOverlayGuard();
+          syncGt();
+        });
         window.__androidGtObserver.observe(target, { childList: true, subtree: false });
       }
     })();
@@ -4445,7 +4615,16 @@ fun EmbeddedWebPagePreviewScreen(
           var m = document.getElementById('crm-viewport-meta');
           if(m){ m.setAttribute('content', 'width=1080, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.0, user-scalable=yes'); }
           document.body.classList.add('desktop-webpage-mode');
-          document.body.classList.remove('android-bh-screen', 'android-bh-empty', 'android-bh-form-open', 'android-ih-screen', 'android-ih-form-open', 'android-gt-screen', 'android-te-screen', 'android-te-form-open');
+          document.body.classList.remove('android-bh-screen', 'android-bh-empty', 'android-bh-form-open', 'android-ih-screen', 'android-ih-form-open', 'android-gt-screen', 'android-gt-pdf-downloading', 'android-te-screen', 'android-te-form-open');
+          window.__androidGtSuppressPreview = false;
+          if(window.__androidGtPdfSafetyTimer){ clearTimeout(window.__androidGtPdfSafetyTimer); window.__androidGtPdfSafetyTimer = null; }
+          if(window.__androidGtToastTimer){ clearTimeout(window.__androidGtToastTimer); window.__androidGtToastTimer = null; }
+          if(window.__androidGtOrigOpenPreview){ window.openPreviewSheetModal = window.__androidGtOrigOpenPreview; window.__androidGtOrigOpenPreview = null; }
+          if(window.__androidGtOrigDownloadGst){ window.downloadGstStatementDoc = window.__androidGtOrigDownloadGst; window.__androidGtOrigDownloadGst = null; }
+          var gtt = document.getElementById('android-gt-pdf-toast');
+          if(gtt && gtt.parentNode){ gtt.parentNode.removeChild(gtt); }
+          var mbClean = document.getElementById('modal-backdrop');
+          if(mbClean){ mbClean.classList.remove('agt-no-overlay'); }
           var s = document.getElementById('android-single-col-forms');
           if(s && s.parentNode){ s.parentNode.removeChild(s); }
           var b = document.getElementById('android-booking-history-theme');
