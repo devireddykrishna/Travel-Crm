@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
 
-  const FIRESTORE_DATABASE_ID = 'ai-studio-android-fleetcrm-61d992d8-92f0-4625-8171-eaeac1d244ea';
+  const FIRESTORE_DATABASE_ID = 'ai-studio-travelcrm-7a127640-fe69-4750-9687-bc6961f5613b';
 
   const VALID_VEHICLE_CATEGORIES = new Set([
     'Sedan', 'Sedans',

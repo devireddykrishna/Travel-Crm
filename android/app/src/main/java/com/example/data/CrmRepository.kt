@@ -1188,10 +1188,15 @@ class CrmRepository private constructor(
   }
 
   /**
-   * Automatically removes any previously seeded default/sample records
-   * so only genuine user-saved records remain in the database.
+   * Disabled automatic purge to guarantee zero accidental deletion of real
+   * user bookings, customers, drivers, vehicles, or leads across APK updates.
    */
   suspend fun purgeLegacyDefaultData(userId: String = requireUserId()) {
+    Log.d(TAG, "Skipping automatic purgeLegacyDefaultData for $userId to preserve all existing records")
+    return
+  }
+
+  private suspend fun unusedLegacyPurge(userId: String) {
     runCatching {
       if (!isCloudMode) {
         val dao = localDao ?: return@runCatching

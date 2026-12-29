@@ -936,7 +936,7 @@ html, body {
   right: 0;
   bottom: 0;
   left: var(--sidebar-width);
-  background: rgba(9, 20, 56, 0.65);
+  background: #F1F6FE;
   display: none;
   align-items: stretch;
   justify-content: stretch;
@@ -4101,81 +4101,33 @@ body.desktop-webpage-mode .bh-card-mobile {
     white-space: nowrap;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-box {
-    margin-top: 12px;
+  body:not(.desktop-webpage-mode) .bh-mob-fare-box {
+    margin-top: 11px;
     background: #EEF5FF;
     border: 1px solid #DCEBFE;
     border-radius: 15px;
-    padding: 11px 12px;
+    padding: 10px 12px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-icon {
-    flex-shrink: 0;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-title {
-    font-size: 13px;
-    color: #0F172A;
-    line-height: 1.25;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-sub {
-    color: #1D4ED8;
-    font-size: 10.5px;
-    font-weight: 600 !important;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-view-details-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 5px 10px;
-    border: none;
-    border-radius: 999px;
-    background: #DCEBFF;
-    color: #005CE6;
-    font-size: 11.5px;
-    font-weight: 800 !important;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-grid {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: center;
     gap: 4px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-col {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-col {
     padding: 2px 6px;
     min-width: 0;
     border-left: 1px solid #C8DCF6;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-col:first-child {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-col:first-child {
     border-left: none;
     padding-left: 0;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-lbl {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-lbl {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -4187,11 +4139,11 @@ body.desktop-webpage-mode .bh-card-mobile {
     text-overflow: ellipsis;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-lbl svg {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-lbl svg {
     flex-shrink: 0;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-val {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-val {
     font-size: 17px;
     font-weight: 800 !important;
     color: #0F172A;
@@ -4415,7 +4367,7 @@ body.desktop-webpage-mode .bh-card-mobile {
     font-size: 16.5px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-val {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-val {
     font-size: 15px;
   }
 
@@ -9229,14 +9181,25 @@ body.desktop-webpage-mode .bh-card-mobile {
   }
 
   body:not(.desktop-webpage-mode) .modal-backdrop {
-    padding: 8px;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    padding: 0 !important;
+    background: #F1F6FE !important;
+    z-index: 1200 !important;
   }
 
   body:not(.desktop-webpage-mode) .crm-form-modal {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 94vh;
-    border-radius: 16px;
+    height: 100% !important;
+    min-height: 100vh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   /* Login / Auth screen fits cleanly without clipping */

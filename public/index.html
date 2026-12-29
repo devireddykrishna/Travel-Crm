@@ -944,7 +944,7 @@ html, body {
   right: 0;
   bottom: 0;
   left: var(--sidebar-width);
-  background: rgba(9, 20, 56, 0.65);
+  background: #F1F6FE;
   display: none;
   align-items: stretch;
   justify-content: stretch;
@@ -4109,81 +4109,33 @@ body.desktop-webpage-mode .bh-card-mobile {
     white-space: nowrap;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-box {
-    margin-top: 12px;
+  body:not(.desktop-webpage-mode) .bh-mob-fare-box {
+    margin-top: 11px;
     background: #EEF5FF;
     border: 1px solid #DCEBFE;
     border-radius: 15px;
-    padding: 11px 12px;
+    padding: 10px 12px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-icon {
-    flex-shrink: 0;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-title {
-    font-size: 13px;
-    color: #0F172A;
-    line-height: 1.25;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-sub {
-    color: #1D4ED8;
-    font-size: 10.5px;
-    font-weight: 600 !important;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-view-details-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 5px 10px;
-    border: none;
-    border-radius: 999px;
-    background: #DCEBFF;
-    color: #005CE6;
-    font-size: 11.5px;
-    font-weight: 800 !important;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-  }
-
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-grid {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: center;
     gap: 4px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-col {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-col {
     padding: 2px 6px;
     min-width: 0;
     border-left: 1px solid #C8DCF6;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-col:first-child {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-col:first-child {
     border-left: none;
     padding-left: 0;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-lbl {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-lbl {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -4195,11 +4147,11 @@ body.desktop-webpage-mode .bh-card-mobile {
     text-overflow: ellipsis;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-lbl svg {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-lbl svg {
     flex-shrink: 0;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-val {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-val {
     font-size: 17px;
     font-weight: 800 !important;
     color: #0F172A;
@@ -4423,7 +4375,7 @@ body.desktop-webpage-mode .bh-card-mobile {
     font-size: 16.5px;
   }
 
-  body:not(.desktop-webpage-mode) .bh-mob-eroi-val {
+  body:not(.desktop-webpage-mode) .bh-mob-fare-val {
     font-size: 15px;
   }
 
@@ -9237,14 +9189,25 @@ body.desktop-webpage-mode .bh-card-mobile {
   }
 
   body:not(.desktop-webpage-mode) .modal-backdrop {
-    padding: 8px;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    padding: 0 !important;
+    background: #F1F6FE !important;
+    z-index: 1200 !important;
   }
 
   body:not(.desktop-webpage-mode) .crm-form-modal {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 94vh;
-    border-radius: 16px;
+    height: 100% !important;
+    min-height: 100vh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   /* Login / Auth screen fits cleanly without clipping */
@@ -11557,10 +11520,13 @@ function hideAuthAlert() {
 
 async function handleAuthSubmit(e) {
   e.preventDefault();
+  hideAuthAlert();
   const email = normalizeEmail(document.getElementById('auth-email').value);
   const password = document.getElementById('auth-password').value;
   const confirmPassword = document.getElementById('auth-confirm-password').value;
   const rememberEl = document.getElementById('auth-remember-me');
+  const submitBtn = e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null;
+  const prevBtnText = submitBtn ? submitBtn.textContent : '';
 
   if (!isValidEmail(email)) {
     return showAuthAlert('Enter a valid email address.');
@@ -11577,11 +11543,67 @@ async function handleAuthSubmit(e) {
     }
   } catch (_) {}
 
+  const setBusy = (busy, label) => {
+    if (!submitBtn) return;
+    submitBtn.disabled = busy;
+    if (busy && label) submitBtn.textContent = label;
+    else if (!busy) submitBtn.textContent = prevBtnText;
+  };
+
   const accounts = getAccounts();
+  const cloud = (typeof window !== 'undefined' && window.FleetCrmCloudSync) ? window.FleetCrmCloudSync : null;
+
   if (state.authMode === 'register') {
     if (password !== confirmPassword) {
       return showAuthAlert('Passwords do not match.');
     }
+    if (accounts[email] && !cloud) {
+      return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
+    }
+
+    if (cloud && typeof cloud.registerWithEmail === 'function') {
+      setBusy(true, 'Creating Cloud Account...');
+      try {
+        const cloudUser = await cloud.registerWithEmail(email, password);
+        const salt = generateWebSalt();
+        const hash = await hashWebPassword(salt, password);
+        accounts[email] = { ...(accounts[email] || {}), salt, hash, provider: 'email' };
+        saveAccounts(accounts);
+        if (cloudUser) {
+          await completeCloudGoogleLogin(cloudUser, 'email');
+          return;
+        }
+      } catch (err) {
+        const code = err && err.code ? String(err.code) : '';
+        if (code === 'auth/email-already-in-use') {
+          setBusy(false);
+          return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
+        }
+        if (code === 'auth/invalid-email' || code === 'auth/weak-password') {
+          setBusy(false);
+          return showAuthAlert(err.message || 'Please check your email and password.');
+        }
+        if (code === 'auth/operation-not-allowed') {
+          if (accounts[email]) {
+            setBusy(false);
+            return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
+          }
+          const salt = generateWebSalt();
+          const hash = await hashWebPassword(salt, password);
+          accounts[email] = { salt, hash, provider: 'email' };
+          saveAccounts(accounts);
+          setBusy(false);
+          completeAccountLogin(email, 'email');
+          showStatusBanner('Note: Enable Email/Password sign-in in Firebase Console (or use Google Sign-In) for permanent cloud sync.');
+          return;
+        }
+        setBusy(false);
+        return showAuthAlert(err?.message || 'Could not create cloud account. Check your internet connection and try again.');
+      } finally {
+        setBusy(false);
+      }
+    }
+
     if (accounts[email]) {
       return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
     }
@@ -11590,29 +11612,134 @@ async function handleAuthSubmit(e) {
     accounts[email] = { salt, hash, provider: 'email' };
     saveAccounts(accounts);
     completeAccountLogin(email, 'email');
-  } else {
-    const entry = accounts[email];
-    if (!entry) {
-      return showAuthAlert('Email not registered. Click Create Agency Account to register.');
-    }
-    if (String(entry.status || 'Active').toLowerCase() === 'inactive') {
-      return showAuthAlert('Your account is inactive. Please contact your Administrator.');
-    }
-    const actualHash = await hashWebPassword(entry.salt || '', password);
-    if (!entry.hash || actualHash !== entry.hash) {
-      return showAuthAlert('Incorrect email or password.');
-    }
-    if (entry.mustChangePassword === true) {
-      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
-        email,
-        provider: 'email',
-        pendingPasswordChange: true
-      }));
-      showMandatoryPasswordChangeScreen(email);
-      return;
-    }
-    completeAccountLogin(email, 'email');
+    return;
   }
+
+  // LOGIN MODE
+  const entry = accounts[email];
+  if (entry && String(entry.status || 'Active').toLowerCase() === 'inactive') {
+    return showAuthAlert('Your account is inactive. Please contact your Administrator.');
+  }
+
+  if (cloud && typeof cloud.signInWithEmail === 'function') {
+    setBusy(true, 'Signing in to Cloud...');
+    try {
+      const cloudUser = await cloud.signInWithEmail(email, password);
+      if (entry && entry.mustChangePassword === true) {
+        localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+          email,
+          provider: 'email',
+          pendingPasswordChange: true
+        }));
+        setBusy(false);
+        showMandatoryPasswordChangeScreen(email);
+        return;
+      }
+      if (cloudUser) {
+        // Keep local cache account hash synced for offline continuity
+        if (!entry) {
+          const salt = generateWebSalt();
+          const hash = await hashWebPassword(salt, password);
+          accounts[email] = { salt, hash, provider: 'email' };
+          saveAccounts(accounts);
+        }
+        await completeCloudGoogleLogin(cloudUser, 'email');
+        return;
+      }
+    } catch (err) {
+      const code = err && err.code ? String(err.code) : '';
+      const hasValidLocalMatch = entry && entry.hash && (await hashWebPassword(entry.salt || '', password)) === entry.hash;
+
+      if (code === 'auth/operation-not-allowed') {
+        setBusy(false);
+        if (hasValidLocalMatch) {
+          if (entry.mustChangePassword === true) {
+            localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+              email,
+              provider: 'email',
+              pendingPasswordChange: true
+            }));
+            showMandatoryPasswordChangeScreen(email);
+            return;
+          }
+          completeAccountLogin(email, 'email');
+          showStatusBanner('Enable Email/Password sign-in in Firebase Console (or use Google Sign-In) for permanent cloud sync.');
+          return;
+        }
+        return showAuthAlert('Email/Password cloud sign-in is disabled in Firebase Console. Please tap Continue with Google or check your credentials.');
+      }
+
+      if ((code === 'auth/user-not-found' || code === 'auth/invalid-credential') && hasValidLocalMatch && typeof cloud.registerWithEmail === 'function') {
+        // Seamlessly upgrade legacy local-only email account to permanent Firebase Auth + Firestore
+        try {
+          const upgradedUser = await cloud.registerWithEmail(email, password);
+          if (upgradedUser) {
+            if (entry.mustChangePassword === true) {
+              localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+                email,
+                provider: 'email',
+                pendingPasswordChange: true
+              }));
+              setBusy(false);
+              showMandatoryPasswordChangeScreen(email);
+              return;
+            }
+            await completeCloudGoogleLogin(upgradedUser, 'email');
+            return;
+          }
+        } catch (upgradeErr) {
+          const upCode = upgradeErr && upgradeErr.code ? String(upgradeErr.code) : '';
+          if (upCode === 'auth/operation-not-allowed') {
+            setBusy(false);
+            completeAccountLogin(email, 'email');
+            showStatusBanner('Enable Email/Password sign-in in Firebase Console (or use Google Sign-In) to sync local bookings to cloud.');
+            return;
+          }
+          if (upCode === 'auth/email-already-in-use') {
+            setBusy(false);
+            return showAuthAlert('Incorrect email or password.');
+          }
+        }
+      }
+
+      if (code === 'auth/network-request-failed' && hasValidLocalMatch) {
+        setBusy(false);
+        completeAccountLogin(email, 'email');
+        showStatusBanner('Signed in offline using cached bookings. Cloud sync will resume when online.');
+        return;
+      }
+
+      setBusy(false);
+      if (code === 'auth/user-not-found') {
+        return showAuthAlert('Email not registered. Click Create Agency Account to register.');
+      }
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        return showAuthAlert('Incorrect email or password.');
+      }
+      return showAuthAlert(err?.message || 'Sign-in failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Fallback when Cloud Sync SDK is unavailable
+  if (!entry) {
+    return showAuthAlert('Email not registered. Click Create Agency Account to register.');
+  }
+  const actualHash = await hashWebPassword(entry.salt || '', password);
+  if (!entry.hash || actualHash !== entry.hash) {
+    return showAuthAlert('Incorrect email or password.');
+  }
+  if (entry.mustChangePassword === true) {
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+      email,
+      provider: 'email',
+      pendingPasswordChange: true
+    }));
+    showMandatoryPasswordChangeScreen(email);
+    return;
+  }
+  completeAccountLogin(email, 'email');
 }
 
 function toggleInputPasswordVisibility(inputId, btnEl) {
@@ -11916,6 +12043,10 @@ function applyRemoteCloudUpdate(event) {
   if (event.type === 'collection' && Array.isArray(event.records)) {
     const col = event.collectionName;
     if (['bookings', 'customers', 'drivers', 'vehicles', 'leads', 'payments'].includes(col)) {
+      // Never wipe non-empty displayed local records with an empty cached snapshot
+      if (event.fromCache && event.records.length === 0 && Array.isArray(state[col]) && state[col].length > 0) {
+        return;
+      }
       state[col] = event.records;
       persistLocalCacheOnly();
       if (isUserActivelyEditingForm()) {
@@ -11984,36 +12115,58 @@ function applyRemoteCloudUpdate(event) {
   }
 }
 
-async function completeCloudGoogleLogin(firebaseUser) {
+let cloudLoginInFlightUid = '';
+async function completeCloudGoogleLogin(firebaseUser, explicitProvider = '') {
   if (!firebaseUser || !firebaseUser.uid) return;
-  const cleanEmail = normalizeEmail(firebaseUser.email || `${firebaseUser.uid}@google.fleetcrm`);
-  const displayName = firebaseUser.displayName || cleanEmail.split('@')[0];
-  saveGoogleAccount(cleanEmail, displayName);
-  closeModal();
+  if (cloudLoginInFlightUid === firebaseUser.uid) return;
+  if (state.cloudUid === firebaseUser.uid && state.cloudMode && state.activeEmail) return;
 
-  // Capture any pre-existing local browser records before switching to cloud snapshot stream
-  const localCandidates = collectLocalMigrationCandidates(cleanEmail, firebaseUser.uid);
+  cloudLoginInFlightUid = firebaseUser.uid;
+  try {
+    const detectedProvider = explicitProvider || (
+      firebaseUser.providerId === 'google.com' ||
+      (Array.isArray(firebaseUser.providerData) && firebaseUser.providerData.some(p => p && p.providerId === 'google.com'))
+        ? 'google'
+        : 'email'
+    );
+    const cleanEmail = normalizeEmail(firebaseUser.email || `${firebaseUser.uid}@google.fleetcrm`);
+    const displayName = firebaseUser.displayName || cleanEmail.split('@')[0];
+    if (detectedProvider === 'google') {
+      saveGoogleAccount(cleanEmail, displayName);
+    }
+    closeModal();
 
-  state.cloudUid = firebaseUser.uid;
-  state.cloudMode = true;
-  completeAccountLogin(cleanEmail, 'google');
+    // Capture any pre-existing local browser/WebView records BEFORE starting cloud snapshot stream
+    const localCandidates = collectLocalMigrationCandidates(cleanEmail, firebaseUser.uid);
 
-  if (window.FleetCrmCloudSync) {
-    window.FleetCrmCloudSync.startRealtimeSync(firebaseUser.uid, cleanEmail, {
-      getCurrentState: () => state,
-      onRemoteApply: applyRemoteCloudUpdate
-    });
+    state.cloudUid = firebaseUser.uid;
+    state.cloudMode = true;
+    completeAccountLogin(cleanEmail, detectedProvider);
 
-    try {
-      const migrated = await window.FleetCrmCloudSync.migrateLocalDataToCloud(
-        firebaseUser.uid,
-        cleanEmail,
-        () => localCandidates
-      );
-      if (migrated > 0) {
-        showStatusBanner(`Synced ${migrated} local record${migrated === 1 ? '' : 's'} safely to Cloud Database.`);
+    if (window.FleetCrmCloudSync) {
+      // Safe idempotent migration FIRST so empty cloud snapshots can never race local-to-cloud uploads
+      try {
+        const migrated = await window.FleetCrmCloudSync.migrateLocalDataToCloud(
+          firebaseUser.uid,
+          cleanEmail,
+          () => localCandidates
+        );
+        if (migrated > 0) {
+          showStatusBanner(`Synced ${migrated} local record${migrated === 1 ? '' : 's'} safely to Cloud Database.`);
+        }
+      } catch (migErr) {
+        console.warn('[FleetCRM] Local migration warning:', migErr);
       }
-    } catch (_) {}
+
+      window.FleetCrmCloudSync.startRealtimeSync(firebaseUser.uid, cleanEmail, {
+        getCurrentState: () => state,
+        onRemoteApply: applyRemoteCloudUpdate
+      });
+    }
+  } finally {
+    if (cloudLoginInFlightUid === firebaseUser.uid) {
+      cloudLoginInFlightUid = '';
+    }
   }
 }
 
@@ -12042,7 +12195,7 @@ async function openGoogleSignInFlow() {
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       msg = 'Google Sign-In window was closed before completing sign-in.';
     } else if (code === 'auth/unauthorized-domain') {
-      msg = 'This web domain is not authorized for Google Sign-In. Open FleetCRM at https://gen-lang-client-0224613684.web.app or localhost.';
+      msg = 'This web domain is not authorized for Google Sign-In. Open FleetCRM at https://gen-lang-client-0585645862.web.app or localhost.';
     } else if (err && err.message) {
       msg = `Google Sign-In error: ${err.message}`;
     }
@@ -12068,7 +12221,7 @@ async function connectGoogleCloudSyncFromApp() {
     }
   } catch (err) {
     const msg = (err && err.code === 'auth/unauthorized-domain')
-      ? 'Open FleetCRM on https://gen-lang-client-0224613684.web.app or localhost to connect Google Cloud Sync.'
+      ? 'Open FleetCRM on https://gen-lang-client-0585645862.web.app or localhost to connect Google Cloud Sync.'
       : (err?.message || 'Could not connect Google Cloud Sync.');
     showStatusBanner(msg);
   }
@@ -15287,44 +15440,28 @@ function renderBookingHistoryCardHtml(b) {
           <span class="bh-mob-trip-type">${escapeHtml(b.tripPackage || 'One-Way')}</span>
         </div>
 
-        <div class="bh-mob-eroi-box">
-          <div class="bh-mob-eroi-head">
-            <div class="bh-mob-eroi-title-wrap">
-              <svg class="bh-mob-eroi-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="14" width="4" height="7" rx="1" fill="#0066E8"/>
-                <rect x="10" y="10" width="4" height="11" rx="1" fill="#0EA5E9"/>
-                <rect x="17" y="6" width="4" height="15" rx="1" fill="#06B6D4"/>
-                <path d="M3 11 9.5 6.5 14 9l6-5" stroke="#0052D4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M16.5 4H20v3.5" stroke="#0052D4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-              <span class="bh-mob-eroi-title"><strong>EROI</strong> <span class="bh-mob-eroi-sub">(Estimated Revenue on Investment)</span></span>
-            </div>
-            <button type="button" class="bh-mob-view-details-btn" onclick="openBookingTripDetailsModal('${b.id}')">
-              <span>View Details</span>
-              <span aria-hidden="true">&#8250;</span>
-            </button>
-          </div>
-          <div class="bh-mob-eroi-grid">
-            <div class="bh-mob-eroi-col">
-              <div class="bh-mob-eroi-lbl">
+        <div class="bh-mob-fare-box">
+          <div class="bh-mob-fare-grid">
+            <div class="bh-mob-fare-col">
+              <div class="bh-mob-fare-lbl">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><path d="M9 4h6a2 2 0 0 1 2 2v1h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2V6a2 2 0 0 1 2-2Zm0 3h6V6H9v1Zm3 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>
                 <span>Base Fare</span>
               </div>
-              <div class="bh-mob-eroi-val">${formatInr(b.baseAmount)}</div>
+              <div class="bh-mob-fare-val">${formatInr(b.baseAmount)}</div>
             </div>
-            <div class="bh-mob-eroi-col">
-              <div class="bh-mob-eroi-lbl">
+            <div class="bh-mob-fare-col">
+              <div class="bh-mob-fare-lbl">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><path d="M4 5h16v3H4V5Zm2 4h3v11H6V9Zm9 0h3v11h-3V9Zm-6 2h6v3H9v-3Z"/></svg>
                 <span>Toll</span>
               </div>
-              <div class="bh-mob-eroi-val">${formatInr(b.tollCharges)}</div>
+              <div class="bh-mob-fare-val">${formatInr(b.tollCharges)}</div>
             </div>
-            <div class="bh-mob-eroi-col">
-              <div class="bh-mob-eroi-lbl">
+            <div class="bh-mob-fare-col">
+              <div class="bh-mob-fare-lbl">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4.2a3.2 3.2 0 0 1 0 6.4H11V17H9Zm2-5.4h2a1.4 1.4 0 0 0 0-2.8h-2v2.8Z" fill="#FFFFFF"/></svg>
                 <span>Parking</span>
               </div>
-              <div class="bh-mob-eroi-val">${formatInr(b.parkingCharges || 0)}</div>
+              <div class="bh-mob-fare-val">${formatInr(b.parkingCharges || 0)}</div>
             </div>
           </div>
         </div>
@@ -15503,7 +15640,7 @@ function openBookingTripDetailsModal(bookingId) {
       </div>
       <button type="button" class="back-white-btn" onclick="closeModal()" title="Close">&#10005;</button>
     </div>
-    <div style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+    <div class="modal-body-scroll" style="padding:16px; display:flex; flex-direction:column; gap:14px;">
       <div class="icy-summary-box" style="margin:0;">
         <div>
           <div class="icy-total-text">Route: ${escapeHtml(b.pickupLocation || 'Pickup')} &#8594; ${escapeHtml(b.dropLocation || 'Drop')}</div>
@@ -23482,12 +23619,18 @@ function downloadFinancialReportExcel(reportType = 'ALL') {
    RIGHT-OF-SIDEBAR FORM ACTIVATION & SUBMISSIONS
    ========================================================================== */
 function openModal(html) {
-  document.getElementById('modal-container').innerHTML = html;
-  document.getElementById('modal-backdrop').classList.add('open');
+  if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
+  const container = document.getElementById('modal-container');
+  const backdrop = document.getElementById('modal-backdrop');
+  if (container) container.innerHTML = html;
+  if (backdrop) backdrop.classList.add('open');
 }
 
 function closeModal() {
-  document.getElementById('modal-backdrop').classList.remove('open');
+  const backdrop = document.getElementById('modal-backdrop');
+  const container = document.getElementById('modal-container');
+  if (backdrop) backdrop.classList.remove('open');
+  if (container) container.innerHTML = '';
   if (state.pendingRemoteRender && !state.isFormOpen && state.activeEmail) {
     state.pendingRemoteRender = false;
     setTimeout(() => {

@@ -95,6 +95,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.NativeCloudBridge
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.KpiAmberBg
 import com.example.ui.theme.KpiAmberIcon
@@ -524,6 +525,7 @@ fun EmbeddedWebPagePreviewScreen(
   val isAuthSettled = startupAuthState is StartupAuthState.AUTHENTICATED || startupAuthState is StartupAuthState.UNAUTHENTICATED
   var statusToast by remember { mutableStateOf<String?>(null) }
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
+  var nativeCloudBridgeRef by remember { mutableStateOf<NativeCloudBridge?>(null) }
   var activeQuickTab by remember { mutableStateOf("BOOKING_HISTORY") }
   var isDesktopChromeMode by remember { mutableStateOf(false) }
   var hasRunInitialAuth by remember { mutableStateOf(false) }
@@ -543,11 +545,14 @@ fun EmbeddedWebPagePreviewScreen(
   DisposableEffect(Unit) {
     onDispose {
       runCatching { CookieManager.getInstance().flush() }
+      runCatching { nativeCloudBridgeRef?.dispose() }
+      nativeCloudBridgeRef = null
       pendingFileCallback?.onReceiveValue(null)
       pendingFileCallback = null
       webViewRef?.apply {
         stopLoading()
         removeJavascriptInterface("FleetCrmAndroid")
+        removeJavascriptInterface("FleetCrmNativeCloud")
         destroy()
       }
       webViewRef = null
@@ -5037,6 +5042,10 @@ fun EmbeddedWebPagePreviewScreen(
               "FleetCrmAndroid"
             )
 
+            val cloudBridge = NativeCloudBridge(ctx, this)
+            nativeCloudBridgeRef = cloudBridge
+            addJavascriptInterface(cloudBridge, "FleetCrmNativeCloud")
+
             setDownloadListener(
               DownloadListener { url, _, contentDisposition, mimeType, _ ->
                 if (url.isNullOrBlank()) return@DownloadListener
@@ -5276,6 +5285,13 @@ fun EmbeddedWebPagePreviewScreen(
                     try {
                       hasLiveFirebaseUser = !!(window.FleetCrmCloudSync && typeof window.FleetCrmCloudSync.getCurrentUser === 'function' && window.FleetCrmCloudSync.getCurrentUser());
                     } catch(_){}
+                    if(!hasLiveFirebaseUser){
+                      try {
+                        if(window.FleetCrmNativeCloud && typeof window.FleetCrmNativeCloud.getCurrentUserJson === 'function'){
+                          hasLiveFirebaseUser = !!window.FleetCrmNativeCloud.getCurrentUserJson();
+                        }
+                      } catch(_){}
+                    }
                     if(!hasSavedSession && !hasLiveFirebaseUser){
                       finish('UNAUTHENTICATED');
                       return;

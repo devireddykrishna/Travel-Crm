@@ -68,6 +68,20 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (reqPath === '/firebase-applet-config.json' || reqPath === '/Travel-Crm/firebase-applet-config.json') {
+      const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+      if (fs.existsSync(cfgPath)) {
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        fs.createReadStream(cfgPath).pipe(res);
+        return;
+      }
+    }
+
     const filePath = resolvePublicPath(req.url || '/');
     if (!filePath) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

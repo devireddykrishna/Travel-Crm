@@ -112,8 +112,20 @@ jobs:
           if not has_web_client:
               sys.stderr.write("::error::Matching client in android/app/google-services.json has no Web OAuth client (client_type == 3); default_web_client_id cannot be generated.\n")
               sys.exit(1)
-          print(f"Verified android/app/google-services.json for {expected_pkg} (Web OAuth client_type=3 present)")
+          print(f"Verified android/app/google-services.json for {expected_pkg} (project_id={data.get('project_info', {}).get('project_id', '')}, Web OAuth client_type=3 present)")
           '
+
+          # 2b. Verify production Firestore database ID resource is present and non-empty
+          if [[ ! -f app/src/main/res/values/firebase_applet_config.xml ]]; then
+            echo "::error::Missing android/app/src/main/res/values/firebase_applet_config.xml"
+            exit 1
+          fi
+          DB_ID="$(python3 -c 'import xml.etree.ElementTree as ET; root = ET.parse("app/src/main/res/values/firebase_applet_config.xml").getroot(); print(next((el.text.strip() for el in root.findall("string") if el.attrib.get("name") == "firestore_database_id" and el.text), ""))')"
+          if [[ -z "$DB_ID" ]]; then
+            echo "::error::firestore_database_id is missing or empty in android/app/src/main/res/values/firebase_applet_config.xml"
+            exit 1
+          fi
+          echo "Verified production Firestore database ID resource: ${DB_ID}"
 
           # 3. Require stable debug.keystore (NEVER generate a random keystore per build)
           if [[ ! -f debug.keystore ]]; then
@@ -240,6 +252,10 @@ jobs:
           fi
           if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/styles.css | grep -Fq "body:not(.desktop-webpage-mode) .crm-sidebar.mobile-open"; then
             echo "::error::Built APK assets/travel-crm-website/styles.css is missing mobile responsive sidebar CSS!"
+            exit 1
+          fi
+          if ! unzip -p "$PREDICTABLE_APK" assets/travel-crm-website/firebase-sync.js | grep -Fq "FleetCrmNativeCloud"; then
+            echo "::error::Built APK assets/travel-crm-website/firebase-sync.js is missing native Android cloud bridge integration!"
             exit 1
           fi
           if unzip -l "$PREDICTABLE_APK" | grep -q "assets/travel-crm-website/master-admin/"; then
