@@ -112,7 +112,8 @@ jobs:
           if not has_web_client:
               sys.stderr.write("::error::Matching client in android/app/google-services.json has no Web OAuth client (client_type == 3); default_web_client_id cannot be generated.\n")
               sys.exit(1)
-          print(f"Verified android/app/google-services.json for {expected_pkg} (project_id={data.get('project_info', {}).get('project_id', '')}, Web OAuth client_type=3 present)")
+          project_id = data.get("project_info", {}).get("project_id", "")
+          print(f"Verified android/app/google-services.json for {expected_pkg} (project_id={project_id}, Web OAuth client_type=3 present)")
           '
 
           # 2b. Verify production Firestore database ID resource is present and non-empty
