@@ -5394,132 +5394,310 @@ function renderBookingHistoryCardHtml(b) {
   const gstLabel = Number(b.gstPercent) > 0 ? `GST (${Number(b.gstPercent)}%)` : 'GST';
   const isPaid = String(b.paymentStatus || '').toLowerCase() === 'paid';
 
+  const mobileVehicleLabel = b.vehicleModel
+    ? `${escapeHtml(b.vehicleModel)}${singularCat ? ' (' + singularCat + ')' : ''}`
+    : singularCat || 'Sedan';
+  const mobilePaymentLabel = isPaid
+    ? `Paid${b.paymentChannel ? ' • ' + escapeHtml(b.paymentChannel) : ''}`
+    : `Unpaid${b.paymentChannel ? ' • ' + escapeHtml(b.paymentChannel) : ''}`;
+  const statusIconSvg = bucket === 'Completed'
+    ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-1.1 14.3-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4Z"/></svg>`
+    : bucket === 'Cancelled'
+      ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm3.5 12.1-1.4 1.4L12 13.4l-2.1 2.1-1.4-1.4 2.1-2.1-2.1-2.1 1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1Z"/></svg>`
+      : bucket === 'Upcoming'
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>`;
+  const customerPhoneText = b.customerPhone ? String(b.customerPhone).trim() : '';
+  const driverPhoneText = b.driverPhone ? String(b.driverPhone).trim() : '';
+  const vehRegText = b.vehicleNumber ? String(b.vehicleNumber).trim() : '';
+
   return `
     <div class="bh-card">
-      <div class="bh-card-top">
-        <div class="bh-card-main-left">
-          <div class="bh-vehicle-thumb">
+      <div class="bh-card-desktop">
+        <div class="bh-card-top">
+          <div class="bh-card-main-left">
+            <div class="bh-vehicle-thumb">
+              ${renderBookingVehicleSvg(b.vehicleCategory)}
+            </div>
+            <div class="bh-card-info">
+              <div class="bh-title-line">
+                <h3 class="bh-card-title">${escapeHtml(b.customerName || 'Customer')}${companyText} (${singularCat}${modelText})</h3>
+                <span class="bh-status-pill ${statusClass}">${statusLabel}</span>
+                <span class="bh-payment-pill ${isPaid ? 'paid' : 'pending'}" title="Click to toggle Paid / Pending" onclick="toggleBookingPayment('${b.id}')">${escapeHtml(b.paymentStatus || 'Pending')} (${escapeHtml(b.paymentChannel || 'UPI')})</span>
+              </div>
+              <div class="bh-route-line">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="#DC2626" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                <span>${escapeHtml(b.pickupLocation || 'Pickup')}</span>
+                <span>&#8594;</span>
+                <span>${escapeHtml(b.dropLocation || 'Drop')}</span>
+                <span class="bh-package-pill">${escapeHtml(b.tripPackage || 'Outstation Package')}</span>
+              </div>
+              <div class="bh-meta-line">
+                <span class="bh-meta-item">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+                  <span>Customer Address: <strong>${escapeHtml(b.customerAddress || 'N/A')}</strong></span>
+                </span>
+                <span class="bh-meta-item">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M3.5 15l6.5-2M20.5 15L14 13"/></svg>
+                  <span>Driver: <strong>${escapeHtml(b.driverName || 'Auto Assigned')}${b.driverPhone ? ' (' + escapeHtml(b.driverPhone) + ')' : ''}</strong></span>
+                </span>
+                <span class="bh-meta-item">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>
+                  <span>Vehicle: <strong>${b.vehicleModel ? escapeHtml(b.vehicleModel) + ' - ' : ''}${escapeHtml(b.vehicleNumber || 'N/A')}</strong></span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="bh-card-datetime">
+            <div class="bh-datetime-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Date: <strong>${displayDate}</strong></span>
+            </div>
+            <div class="bh-datetime-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>Pickup: <strong>${displayPickup}</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bh-metrics-strip">
+          <div class="bh-metric-tile">
+            <div class="bh-metric-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 10l9-6 9 6v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z"/><path d="M7 14h10"/></svg>
+            </div>
+            <div>
+              <div class="bh-metric-label">Base Fare</div>
+              <div class="bh-metric-value">${formatInr(b.baseAmount)}</div>
+            </div>
+          </div>
+
+          <div class="bh-metric-tile">
+            <div class="bh-metric-icon slate">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20V8l4-3v15M20 20V8l-4-3v15M8 10h8M8 14h8"/></svg>
+            </div>
+            <div>
+              <div class="bh-metric-label">Toll</div>
+              <div class="bh-metric-value">${formatInr(b.tollCharges)}</div>
+            </div>
+          </div>
+
+          <div class="bh-metric-tile">
+            <div class="bh-metric-icon slate">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 17V8h4a3 3 0 0 1 0 6H9"/></svg>
+            </div>
+            <div>
+              <div class="bh-metric-label">Parking</div>
+              <div class="bh-metric-value">${formatInr(b.parkingCharges || 0)}</div>
+            </div>
+          </div>
+
+          <div class="bh-metric-tile">
+            <div class="bh-metric-icon slate">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 4h16v16l-3-2-2 2-3-2-3 2-2-2-3 2V4z"/><path d="M9 10h6M9 14h4"/></svg>
+            </div>
+            <div>
+              <div class="bh-metric-label">${gstLabel}</div>
+              <div class="bh-metric-value">${formatInr(b.gstAmount)}</div>
+            </div>
+          </div>
+
+          <div class="bh-metric-tile expenses" onclick="openTripExpenseEditor('${b.id}')" title="Click to edit trip expenses">
+            <div class="bh-metric-icon red">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5V3z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+            </div>
+            <div>
+              <div class="bh-metric-label">Trip Expenses</div>
+              <div class="bh-metric-value">${formatInr(totalExpVal)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bh-actions-row">
+          <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            <span>Download Invoice PDF</span>
+          </button>
+          ${bucket !== 'Completed' && bucket !== 'Cancelled' ? `
+            <button type="button" class="btn-green-filled" style="padding:8px 13px; border-radius:9px; font-size:12.5px;" onclick="setBookingStatus('${b.id}', 'Completed')">
+              <span>&#10003; Mark Completed</span>
+            </button>
+          ` : ''}
+          <button type="button" class="bh-btn-outline" onclick="openBookingModal('${b.id}', false)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>Edit Details</span>
+          </button>
+          <button type="button" class="bh-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+            <span>View Trip Details</span>
+          </button>
+          <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${b.id}')">
+            <span style="font-weight:800;">&#8377;</span>
+            <span>Edit Expenses</span>
+          </button>
+          <button type="button" class="bh-btn-delete" onclick="deleteBooking('${b.id}')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bh-card-mobile">
+        <div class="bh-mob-header">
+          <div class="bh-mob-vehicle-thumb">
             ${renderBookingVehicleSvg(b.vehicleCategory)}
           </div>
-          <div class="bh-card-info">
-            <div class="bh-title-line">
-              <h3 class="bh-card-title">${escapeHtml(b.customerName || 'Customer')}${companyText} (${singularCat}${modelText})</h3>
-              <span class="bh-status-pill ${statusClass}">${statusLabel}</span>
-              <span class="bh-payment-pill ${isPaid ? 'paid' : 'pending'}" title="Click to toggle Paid / Pending" onclick="toggleBookingPayment('${b.id}')">${escapeHtml(b.paymentStatus || 'Pending')} (${escapeHtml(b.paymentChannel || 'UPI')})</span>
+          <div class="bh-mob-header-body">
+            <div class="bh-mob-title-row">
+              <h3 class="bh-mob-customer-name">${escapeHtml(b.customerName || 'Customer')}${b.companyName ? `<span class="bh-mob-company">${companyText}</span>` : ''}</h3>
+              <span class="bh-mob-status-pill ${statusClass}">
+                ${statusIconSvg}
+                <span>${statusLabel}</span>
+              </span>
             </div>
-            <div class="bh-route-line">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="#DC2626" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+            <div class="bh-mob-meta-stack">
+              <div class="bh-mob-meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.1" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <span>Date: <strong>${displayDate}</strong></span>
+              </div>
+              <div class="bh-mob-meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="#64748B" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm3.6 13.4-4.6-2.7V7h1.8v4.7l3.7 2.2Z"/></svg>
+                <span>Pickup: <strong>${displayPickup}</strong></span>
+              </div>
+              <div class="bh-mob-meta-row bh-mob-vehicle-line">
+                <span class="bh-mob-dot" aria-hidden="true">&#8226;</span>
+                <strong>${mobileVehicleLabel}</strong>
+                <button type="button" class="bh-mob-pay-pill ${isPaid ? 'paid' : 'unpaid'}" onclick="toggleBookingPayment('${b.id}')" title="Tap to toggle payment status">
+                  ${mobilePaymentLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bh-mob-route-row">
+          <div class="bh-mob-route-points">
+            <span class="bh-mob-point">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="#EF4444" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
               <span>${escapeHtml(b.pickupLocation || 'Pickup')}</span>
-              <span>&#8594;</span>
+            </span>
+            <span class="bh-mob-arrow" aria-hidden="true">&#8594;</span>
+            <span class="bh-mob-point">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="#2563EB" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
               <span>${escapeHtml(b.dropLocation || 'Drop')}</span>
-              <span class="bh-package-pill">${escapeHtml(b.tripPackage || 'Outstation Package')}</span>
+            </span>
+          </div>
+          <span class="bh-mob-trip-type">${escapeHtml(b.tripPackage || 'One-Way')}</span>
+        </div>
+
+        <div class="bh-mob-eroi-box">
+          <div class="bh-mob-eroi-head">
+            <div class="bh-mob-eroi-title-wrap">
+              <svg class="bh-mob-eroi-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3" y="14" width="4" height="7" rx="1" fill="#0066E8"/>
+                <rect x="10" y="10" width="4" height="11" rx="1" fill="#0EA5E9"/>
+                <rect x="17" y="6" width="4" height="15" rx="1" fill="#06B6D4"/>
+                <path d="M3 11 9.5 6.5 14 9l6-5" stroke="#0052D4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M16.5 4H20v3.5" stroke="#0052D4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="bh-mob-eroi-title"><strong>EROI</strong> <span class="bh-mob-eroi-sub">(Estimated Revenue on Investment)</span></span>
             </div>
-            <div class="bh-meta-line">
-              <span class="bh-meta-item">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-                <span>Customer Address: <strong>${escapeHtml(b.customerAddress || 'N/A')}</strong></span>
-              </span>
-              <span class="bh-meta-item">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M3.5 15l6.5-2M20.5 15L14 13"/></svg>
-                <span>Driver: <strong>${escapeHtml(b.driverName || 'Auto Assigned')}${b.driverPhone ? ' (' + escapeHtml(b.driverPhone) + ')' : ''}</strong></span>
-              </span>
-              <span class="bh-meta-item">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg>
-                <span>Vehicle: <strong>${b.vehicleModel ? escapeHtml(b.vehicleModel) + ' - ' : ''}${escapeHtml(b.vehicleNumber || 'N/A')}</strong></span>
-              </span>
+            <button type="button" class="bh-mob-view-details-btn" onclick="openBookingTripDetailsModal('${b.id}')">
+              <span>View Details</span>
+              <span aria-hidden="true">&#8250;</span>
+            </button>
+          </div>
+          <div class="bh-mob-eroi-grid">
+            <div class="bh-mob-eroi-col">
+              <div class="bh-mob-eroi-lbl">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><path d="M9 4h6a2 2 0 0 1 2 2v1h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2V6a2 2 0 0 1 2-2Zm0 3h6V6H9v1Zm3 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>
+                <span>Base Fare</span>
+              </div>
+              <div class="bh-mob-eroi-val">${formatInr(b.baseAmount)}</div>
+            </div>
+            <div class="bh-mob-eroi-col">
+              <div class="bh-mob-eroi-lbl">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><path d="M4 5h16v3H4V5Zm2 4h3v11H6V9Zm9 0h3v11h-3V9Zm-6 2h6v3H9v-3Z"/></svg>
+                <span>Toll</span>
+              </div>
+              <div class="bh-mob-eroi-val">${formatInr(b.tollCharges)}</div>
+            </div>
+            <div class="bh-mob-eroi-col">
+              <div class="bh-mob-eroi-lbl">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4.2a3.2 3.2 0 0 1 0 6.4H11V17H9Zm2-5.4h2a1.4 1.4 0 0 0 0-2.8h-2v2.8Z" fill="#FFFFFF"/></svg>
+                <span>Parking</span>
+              </div>
+              <div class="bh-mob-eroi-val">${formatInr(b.parkingCharges || 0)}</div>
             </div>
           </div>
         </div>
-        <div class="bh-card-datetime">
-          <div class="bh-datetime-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-            <span>Date: <strong>${displayDate}</strong></span>
-          </div>
-          <div class="bh-datetime-item">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-            <span>Pickup: <strong>${displayPickup}</strong></span>
-          </div>
-        </div>
-      </div>
 
-      <div class="bh-metrics-strip">
-        <div class="bh-metric-tile">
-          <div class="bh-metric-icon">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 10l9-6 9 6v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z"/><path d="M7 14h10"/></svg>
+        <div class="bh-mob-gst-exp-row">
+          <div class="bh-mob-gst-card">
+            <div class="bh-mob-badge purple" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14v18l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 21V3Zm4 5v2h6V8H9Zm0 4v2h6v-2H9Zm0 4v2h4v-2H9Z"/></svg>
+            </div>
+            <div class="bh-mob-ge-copy">
+              <div class="bh-mob-ge-label">${gstLabel}</div>
+              <div class="bh-mob-ge-value">${formatInr(b.gstAmount)}</div>
+            </div>
           </div>
-          <div>
-            <div class="bh-metric-label">Base Fare</div>
-            <div class="bh-metric-value">${formatInr(b.baseAmount)}</div>
-          </div>
-        </div>
-
-        <div class="bh-metric-tile">
-          <div class="bh-metric-icon slate">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20V8l4-3v15M20 20V8l-4-3v15M8 10h8M8 14h8"/></svg>
-          </div>
-          <div>
-            <div class="bh-metric-label">Toll</div>
-            <div class="bh-metric-value">${formatInr(b.tollCharges)}</div>
-          </div>
-        </div>
-
-        <div class="bh-metric-tile">
-          <div class="bh-metric-icon slate">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 17V8h4a3 3 0 0 1 0 6H9"/></svg>
-          </div>
-          <div>
-            <div class="bh-metric-label">Parking</div>
-            <div class="bh-metric-value">${formatInr(b.parkingCharges || 0)}</div>
-          </div>
-        </div>
-
-        <div class="bh-metric-tile">
-          <div class="bh-metric-icon slate">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 4h16v16l-3-2-2 2-3-2-3 2-2-2-3 2V4z"/><path d="M9 10h6M9 14h4"/></svg>
-          </div>
-          <div>
-            <div class="bh-metric-label">${gstLabel}</div>
-            <div class="bh-metric-value">${formatInr(b.gstAmount)}</div>
-          </div>
-        </div>
-
-        <div class="bh-metric-tile expenses" onclick="openTripExpenseEditor('${b.id}')" title="Click to edit trip expenses">
-          <div class="bh-metric-icon red">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5V3z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
-          </div>
-          <div>
-            <div class="bh-metric-label">Trip Expenses</div>
-            <div class="bh-metric-value">${formatInr(totalExpVal)}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="bh-actions-row">
-        <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-          <span>Download Invoice PDF</span>
-        </button>
-        ${bucket !== 'Completed' && bucket !== 'Cancelled' ? `
-          <button type="button" class="btn-green-filled" style="padding:8px 13px; border-radius:9px; font-size:12.5px;" onclick="setBookingStatus('${b.id}', 'Completed')">
-            <span>&#10003; Mark Completed</span>
+          <button type="button" class="bh-mob-exp-card" onclick="openTripExpenseEditor('${b.id}')" title="Tap to edit trip expenses">
+            <div class="bh-mob-badge red" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14v18l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 21V3Zm4 5v2h6V8H9Zm0 4v2h6v-2H9Zm0 4v2h4v-2H9Z"/></svg>
+            </div>
+            <div class="bh-mob-ge-copy">
+              <div class="bh-mob-ge-label red">Trip Expenses</div>
+              <div class="bh-mob-ge-value red">${formatInr(totalExpVal)}</div>
+            </div>
           </button>
-        ` : ''}
-        <button type="button" class="bh-btn-outline" onclick="openBookingModal('${b.id}', false)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>Edit Details</span>
-        </button>
-        <button type="button" class="bh-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-          <span>View Trip Details</span>
-        </button>
-        <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${b.id}')">
-          <span style="font-weight:800;">&#8377;</span>
-          <span>Edit Expenses</span>
-        </button>
-        <button type="button" class="bh-btn-delete" onclick="deleteBooking('${b.id}')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
-          <span>Delete</span>
-        </button>
+        </div>
+
+        <div class="bh-mob-parties">
+          <div class="bh-mob-party">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <div class="bh-mob-party-text">
+              <div>Customer: <strong>${escapeHtml(b.customerName || 'N/A')}</strong>${customerPhoneText ? ` <span class="bh-mob-phone">(${escapeHtml(customerPhoneText)})</span>` : ''}</div>
+              ${b.customerAddress ? `<div class="bh-mob-party-sub">${escapeHtml(b.customerAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="bh-mob-party">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#0066F5" aria-hidden="true"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11h1a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1a1.5 1.5 0 0 1-3 0H8a1.5 1.5 0 0 1-3 0H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h1Zm2.3 0h9.4l-1.1-3.4a.5.5 0 0 0-.5-.4H8.9a.5.5 0 0 0-.5.4L7.3 11Z"/></svg>
+            <div class="bh-mob-party-text">
+              <div>Driver: <strong>${escapeHtml(b.driverName || 'Auto Assigned')}</strong>${driverPhoneText ? ` <span class="bh-mob-phone">(${escapeHtml(driverPhoneText)})</span>` : ''}</div>
+              ${vehRegText ? `<div class="bh-mob-party-sub">Vehicle Reg: <strong>${escapeHtml(vehRegText)}</strong></div>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="bh-mob-actions">
+          <button type="button" class="bh-mob-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            <span>Download Invoice PDF</span>
+          </button>
+          ${bucket !== 'Completed' && bucket !== 'Cancelled' ? `
+            <button type="button" class="bh-mob-btn-complete" onclick="setBookingStatus('${b.id}', 'Completed')">
+              <span>&#10003; Mark Completed</span>
+            </button>
+          ` : ''}
+          <div class="bh-mob-btn-grid">
+            <button type="button" class="bh-mob-btn-outline" onclick="openBookingModal('${b.id}', false)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <span>Edit Details</span>
+            </button>
+            <button type="button" class="bh-mob-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              <span>View Trip Details</span>
+            </button>
+            <button type="button" class="bh-mob-btn-outline" onclick="openTripExpenseEditor('${b.id}')">
+              <span style="font-weight:800;">&#8377;</span>
+              <span>Edit Expenses</span>
+            </button>
+            <button type="button" class="bh-mob-btn-delete" onclick="deleteBooking('${b.id}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+              <span>Delete</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -13918,6 +14096,22 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     state.bookings = state.bookings.map(b => b.id === existingId ? payload : b);
   } else {
     state.bookings.unshift(payload);
+    if (state.selectedSection !== 'INVOICES_BILLING') {
+      state.selectedSection = 'BOOKING_HISTORY';
+    }
+    const newBucket = getBookingHistoryBucket(payload);
+    if (state.bookingHistoryStatus && state.bookingHistoryStatus !== 'ALL' && state.bookingHistoryStatus !== newBucket) {
+      state.bookingHistoryStatus = 'ALL';
+    }
+    state.bookingHistoryDateMenuOpen = false;
+    if (!getBookingsMatchingSearchAndDate().some(b => b.id === payload.id)) {
+      state.bookingHistorySearch = '';
+      state.bookingHistoryDatePreset = 'ALL';
+      state.bookingHistoryFromDate = '';
+      state.bookingHistoryToDate = '';
+      state.bookingHistoryVehicleFilter = 'ALL';
+      state.bookingHistoryPaymentFilter = 'ALL';
+    }
   }
 
   state.editingBookingId = null;
@@ -13925,6 +14119,9 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
   saveUserData();
   closeModal();
   renderApp();
+  if (!existingId && state.selectedSection === 'BOOKING_HISTORY' && typeof scrollToBookingHistoryCards === 'function') {
+    setTimeout(scrollToBookingHistoryCards, 60);
+  }
 }
 
 function toggleBookingPayment(id) {
