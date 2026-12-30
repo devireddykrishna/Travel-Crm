@@ -5716,7 +5716,7 @@ function renderBookingHistoryCardHtml(b) {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span>Edit Details</span>
           </button>
-          <button type="button" class="bh-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
+          <button type="button" class="bh-btn-outline" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
             <span>View Trip Details</span>
           </button>
@@ -5858,7 +5858,7 @@ function renderBookingHistoryCardHtml(b) {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               <span>Edit Details</span>
             </button>
-            <button type="button" class="bh-mob-btn-outline" onclick="openBookingTripDetailsModal('${b.id}')">
+            <button type="button" class="bh-mob-btn-outline" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
               <span>View Trip Details</span>
             </button>
@@ -5962,62 +5962,254 @@ function resetBookingHistoryFilters() {
   renderApp();
 }
 
-function openBookingTripDetailsModal(bookingId) {
-  const b = state.bookings.find(item => item.id === bookingId);
-  if (!b) return;
-  const totalExpVal = getBookingTripExpensesTotal(b);
-  const netProfit = (Number(b.totalAmount) || 0) - totalExpVal - (Number(b.gstAmount) || 0);
-  const invNo = buildInvoiceNumber(b);
-  const displayDate = isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '—';
-  const displayPickup = b.pickupTime ? formatPickupTime12h(b.pickupTime) : '12:00 AM';
+function escapeJsSingleQuotedAttr(value) {
+  const jsEscaped = String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+  return jsEscaped
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
+function safeBookingNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const cleaned = String(value ?? '').replace(/[₹,\s]/g, '').trim();
+  if (!cleaned) return 0;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function formatBookingDateSafe(rawVal) {
+  if (!rawVal) return '';
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    const dd = String(rawVal.getDate()).padStart(2, '0');
+    const mm = String(rawVal.getMonth() + 1).padStart(2, '0');
+    return `${dd}-${mm}-${rawVal.getFullYear()}`;
+  }
+  const s = String(rawVal).trim();
+  if (!s) return '';
+  return isoDateToDdMmYyyy(s) || s;
+}
+
+function findBookingByAnyId(bookingId) {
+  const list = Array.isArray(state?.bookings) ? state.bookings : [];
+  if (list.length === 0) return null;
+  const exact = list.find(item => item && item.id === bookingId);
+  if (exact) return exact;
+  const needle = String(bookingId ?? '').trim();
+  if (!needle) return null;
+  return list.find(item => {
+    if (!item) return false;
+    if (String(item.id ?? '').trim() === needle) return true;
+    if (item.bookingId && String(item.bookingId).trim() === needle) return true;
+    if (item.tripId && String(item.tripId).trim() === needle) return true;
+    try {
+      if (buildInvoiceNumber(item) === needle) return true;
+    } catch (_) {}
+    return false;
+  }) || null;
+}
+
+function renderTripDetailsFallbackModal(titleText, messageText) {
   openModal(`
     <div class="modal-wave-header">
-      <div>
-        <div style="font-size:18px; font-weight:800;">Trip Details &amp; Financial Summary</div>
-        <div style="font-size:12px; opacity:0.9;">${escapeHtml(invNo)} • ${escapeHtml(b.customerName || 'Customer')}</div>
+      <div class="tdm-header-copy">
+        <div class="tdm-title">${escapeHtml(titleText || 'Trip Details')}</div>
       </div>
-      <button type="button" class="back-white-btn" onclick="closeModal()" title="Close">&#10005;</button>
+      <button type="button" class="back-white-btn" onclick="closeModal()" title="Close" aria-label="Close">&#10005;</button>
     </div>
-    <div class="modal-body-scroll" style="padding:16px; display:flex; flex-direction:column; gap:14px;">
-      <div class="icy-summary-box" style="margin:0;">
-        <div>
-          <div class="icy-total-text">Route: ${escapeHtml(b.pickupLocation || 'Pickup')} &#8594; ${escapeHtml(b.dropLocation || 'Drop')}</div>
-          <div class="icy-breakdown-text">${escapeHtml(b.tripPackage || 'Outstation Package')}${b.distanceKm ? ` • ${b.distanceKm} km` : ''} • Date: ${escapeHtml(displayDate)} • Pickup: ${escapeHtml(displayPickup)}</div>
-        </div>
-        <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'blue'}">${escapeHtml(b.tripStatus || 'Ongoing')}</span>
-      </div>
-
-      <div class="meta-info-list" style="margin:0;">
-        <div class="meta-info-item"><span class="icon">&#128100;</span>Customer: ${escapeHtml(b.customerName || 'N/A')} (${escapeHtml(b.customerPhone || 'N/A')})</div>
-        <div class="meta-info-item"><span class="icon">&#128205;</span>Address: ${escapeHtml(b.customerAddress || 'N/A')}</div>
-        <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${escapeHtml(b.vehicleCategory || '')}${b.vehicleModel ? ' • ' + escapeHtml(b.vehicleModel) : ''} (${escapeHtml(b.vehicleNumber || 'N/A')})</div>
-        <div class="meta-info-item"><span class="icon">&#129706;</span>Driver: ${escapeHtml(b.driverName || 'Auto Assigned')}${b.driverPhone ? ' (' + escapeHtml(b.driverPhone) + ')' : ''}</div>
-      </div>
-
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;">
-        <div class="bh-metric-tile"><div><div class="bh-metric-label">Base Fare</div><div class="bh-metric-value">${formatInr(b.baseAmount)}</div></div></div>
-        <div class="bh-metric-tile"><div><div class="bh-metric-label">Toll + Parking</div><div class="bh-metric-value">${formatInr((Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0))}</div></div></div>
-        <div class="bh-metric-tile"><div><div class="bh-metric-label">Total Billed (incl. GST)</div><div class="bh-metric-value">${formatInr(b.totalAmount)}</div></div></div>
-        <div class="bh-metric-tile expenses"><div><div class="bh-metric-label">Trip Expenses</div><div class="bh-metric-value">${formatInr(totalExpVal)}</div></div></div>
-        <div class="bh-metric-tile" style="background:#F0FDF4; border:1px solid #BBF7D0;"><div><div class="bh-metric-label" style="color:#15803D;">Net Profit</div><div class="bh-metric-value" style="color:#15803D;">${formatInr(netProfit)}</div></div></div>
-      </div>
-
-      <div class="icy-breakdown-text" style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:10px 12px;">
-        Expense Breakdown: Fuel ${formatInr(b.fuelExpense || 0)} • Driver Bata ${formatInr(b.driverBata || 0)} • Toll Gate ${formatInr(b.tollExpense || 0)} • Parking ${formatInr(b.parkingExpense || 0)} • Other ${formatInr(b.otherExpense || 0)}
-        ${b.expenseNotes ? `<br/>Notes: ${escapeHtml(b.expenseNotes)}` : ''}
-      </div>
-
-      <div class="card-actions-row" style="justify-content:flex-end;">
-        ${b.tripStatus !== 'Completed'
-          ? `<button type="button" class="btn-green-filled" onclick="closeModal(); setBookingStatus('${b.id}','Completed');">&#10003; Mark Completed</button>`
-          : ''}
-        <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${b.id}')">&#8377; Edit Trip Expenses</button>
-        <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
+    <div class="modal-body-scroll tdm-body">
+      <div class="tdm-error-card">
+        <div class="tdm-error-title">${escapeHtml(titleText || 'Unable to display trip details')}</div>
+        <div class="tdm-error-text">${escapeHtml(messageText || 'The selected trip record could not be found. Please return and try again.')}</div>
+        <button type="button" class="bh-btn-primary" onclick="closeModal()">Close</button>
       </div>
     </div>
   `);
 }
+
+function openBookingTripDetailsModal(bookingId) {
+  try {
+    const b = findBookingByAnyId(bookingId);
+    if (!b) {
+      renderTripDetailsFallbackModal(
+        'Trip Record Not Found',
+        'No matching booking record was found for the selected trip. Please refresh the list and try again.'
+      );
+      return;
+    }
+
+    const idAttr = escapeJsSingleQuotedAttr(b.id);
+    const invNo = String(b.invoiceNumber || '').trim() || buildInvoiceNumber(b);
+    const tripIdText = String(b.bookingId || b.tripId || b.id || '').trim();
+    const customerName = String(b.customerName || '').trim();
+    const customerPhone = String(b.customerPhone || '').trim();
+    const customerAddress = String(b.customerAddress || '').trim();
+    const pickupLoc = String(b.pickupLocation || '').trim();
+    const dropLoc = String(b.dropLocation || '').trim();
+    const tripPackage = String(b.tripPackage || '').trim();
+    const displayDate = formatBookingDateSafe(b.tripDate);
+    const rawPickupTime = String(b.pickupTime || '').trim();
+    const displayPickup = rawPickupTime ? formatPickupTime12h(rawPickupTime) : '';
+    const rawDropTime = String(b.dropTime || b.drop_time || b.returnTime || '').trim();
+    const displayDropTime = rawDropTime ? formatPickupTime12h(rawDropTime) : '';
+    const distKm = safeBookingNum(b.distanceKm);
+
+    const vehParts = [
+      String(b.vehicleCategory || '').trim(),
+      String(b.vehicleModel || '').trim()
+    ].filter(Boolean);
+    const vehName = vehParts.join(' • ');
+    const vehReg = String(b.vehicleNumber || '').trim();
+    const driverName = String(b.driverName || '').trim();
+    const driverPhone = String(b.driverPhone || '').trim();
+
+    const baseAmt = Math.max(0, safeBookingNum(b.baseAmount));
+    const tollAmt = Math.max(0, safeBookingNum(b.tollCharges));
+    const parkingAmt = Math.max(0, safeBookingNum(b.parkingCharges));
+    const gstPct = Math.max(0, safeBookingNum(b.gstPercent));
+    const gstAmt = Math.max(0, safeBookingNum(b.gstAmount));
+    const fuelExp = Math.max(0, safeBookingNum(b.fuelExpense));
+    const bataExp = Math.max(0, safeBookingNum(b.driverBata));
+    const tollExp = Math.max(0, safeBookingNum(b.tollExpense));
+    const parkingExp = Math.max(0, safeBookingNum(b.parkingExpense));
+    const otherExp = Math.max(0, safeBookingNum(b.otherExpense));
+    const itemExpSum = fuelExp + bataExp + tollExp + parkingExp + otherExp;
+    const totalExpVal = Math.max(itemExpSum, Math.max(0, safeBookingNum(b.expenseAmount)));
+    const rawTotal = safeBookingNum(b.totalAmount);
+    const totalAmt = rawTotal > 0 ? rawTotal : (baseAmt + tollAmt + parkingAmt + gstAmt);
+    const netProfit = totalAmt - totalExpVal - gstAmt;
+
+    const tripStatus = String(b.tripStatus || '').trim();
+    const tripStatusCls = /completed/i.test(tripStatus) ? 'green' : /cancel/i.test(tripStatus) ? 'red' : 'blue';
+    const paymentStatus = String(b.paymentStatus || '').trim();
+    const paymentChannel = String(b.paymentChannel || '').trim();
+    const payStatusCls = /^paid$/i.test(paymentStatus) ? 'green' : 'amber';
+    const expNotes = String(b.expenseNotes || '').trim();
+
+    const routeLine = pickupLoc && dropLoc
+      ? `${escapeHtml(pickupLoc)} &#8594; ${escapeHtml(dropLoc)}`
+      : escapeHtml(pickupLoc || dropLoc || '');
+
+    const metaParts = [];
+    if (tripPackage) metaParts.push(`<span>${escapeHtml(tripPackage)}</span>`);
+    if (displayDate) metaParts.push(`<span>Date: <strong>${escapeHtml(displayDate)}</strong></span>`);
+    if (displayPickup) metaParts.push(`<span>Pickup: <strong>${escapeHtml(displayPickup)}</strong></span>`);
+    if (displayDropTime) metaParts.push(`<span>Drop: <strong>${escapeHtml(displayDropTime)}</strong></span>`);
+    if (distKm > 0) metaParts.push(`<span>Distance: <strong>${escapeHtml(distKm)} km</strong></span>`);
+
+    const infoCards = [];
+    if (tripIdText || invNo) {
+      infoCards.push(`
+        <div class="tdm-info-card">
+          <div class="tdm-info-label">Booking / Invoice ID</div>
+          <div class="tdm-info-value">${escapeHtml(invNo || tripIdText)}</div>
+          ${tripIdText && tripIdText !== invNo ? `<div class="tdm-info-sub">Trip ID: ${escapeHtml(tripIdText)}</div>` : ''}
+        </div>
+      `);
+    }
+    if (customerName || customerPhone || customerAddress) {
+      infoCards.push(`
+        <div class="tdm-info-card">
+          <div class="tdm-info-label">Customer Details</div>
+          ${customerName ? `<div class="tdm-info-value">${escapeHtml(customerName)}</div>` : ''}
+          ${customerPhone ? `<div class="tdm-info-sub">${escapeHtml(customerPhone)}</div>` : ''}
+          ${customerAddress ? `<div class="tdm-info-sub">${escapeHtml(customerAddress)}</div>` : ''}
+        </div>
+      `);
+    }
+    if (vehName || vehReg) {
+      infoCards.push(`
+        <div class="tdm-info-card">
+          <div class="tdm-info-label">Vehicle Details</div>
+          ${vehName ? `<div class="tdm-info-value">${escapeHtml(vehName)}</div>` : ''}
+          ${vehReg ? `<div class="tdm-info-sub">Reg: ${escapeHtml(vehReg)}</div>` : ''}
+        </div>
+      `);
+    }
+    if (driverName || driverPhone) {
+      infoCards.push(`
+        <div class="tdm-info-card">
+          <div class="tdm-info-label">Driver Details</div>
+          ${driverName ? `<div class="tdm-info-value">${escapeHtml(driverName)}</div>` : ''}
+          ${driverPhone ? `<div class="tdm-info-sub">${escapeHtml(driverPhone)}</div>` : ''}
+        </div>
+      `);
+    }
+
+    const breakdownParts = [];
+    if (fuelExp > 0) breakdownParts.push(`Fuel ${formatInr(fuelExp)}`);
+    if (bataExp > 0) breakdownParts.push(`Driver Bata ${formatInr(bataExp)}`);
+    if (tollExp > 0) breakdownParts.push(`Toll Gate ${formatInr(tollExp)}`);
+    if (parkingExp > 0) breakdownParts.push(`Parking ${formatInr(parkingExp)}`);
+    if (otherExp > 0) breakdownParts.push(`Other ${formatInr(otherExp)}`);
+
+    const subHeaderParts = [invNo, customerName].filter(Boolean);
+
+    openModal(`
+      <div class="modal-wave-header">
+        <div class="tdm-header-copy">
+          <div class="tdm-title">Trip Details &amp; Financial Summary</div>
+          ${subHeaderParts.length ? `<div class="tdm-sub">${escapeHtml(subHeaderParts.join(' • '))}</div>` : ''}
+        </div>
+        <button type="button" class="back-white-btn" onclick="closeModal()" title="Close" aria-label="Close">&#10005;</button>
+      </div>
+      <div class="modal-body-scroll tdm-body">
+        ${(routeLine || metaParts.length || tripStatus || paymentStatus) ? `
+          <div class="tdm-route-card">
+            <div class="tdm-route-top">
+              ${routeLine ? `<div class="tdm-route-line">${routeLine}</div>` : `<div class="tdm-route-line">Trip Summary</div>`}
+              <div class="tdm-badges">
+                ${tripStatus ? `<span class="status-badge ${tripStatusCls}">${escapeHtml(tripStatus)}</span>` : ''}
+                ${paymentStatus ? `<span class="status-badge ${payStatusCls}">${escapeHtml(paymentStatus + (paymentChannel ? ' • ' + paymentChannel : ''))}</span>` : ''}
+              </div>
+            </div>
+            ${metaParts.length ? `<div class="tdm-route-meta">${metaParts.join('')}</div>` : ''}
+          </div>
+        ` : ''}
+
+        ${infoCards.length ? `<div class="tdm-info-grid">${infoCards.join('')}</div>` : ''}
+
+        <div class="tdm-metrics-grid">
+          <div class="bh-metric-tile"><div><div class="bh-metric-label">Base Fare</div><div class="bh-metric-value">${formatInr(baseAmt)}</div></div></div>
+          <div class="bh-metric-tile"><div><div class="bh-metric-label">Toll Charges</div><div class="bh-metric-value">${formatInr(tollAmt)}</div></div></div>
+          <div class="bh-metric-tile"><div><div class="bh-metric-label">Parking Charges</div><div class="bh-metric-value">${formatInr(parkingAmt)}</div></div></div>
+          <div class="bh-metric-tile"><div><div class="bh-metric-label">${gstPct > 0 ? `GST (${escapeHtml(gstPct)}%)` : 'GST'}</div><div class="bh-metric-value">${formatInr(gstAmt)}</div></div></div>
+          <div class="bh-metric-tile expenses" onclick="openTripExpenseEditor('${idAttr}')"><div><div class="bh-metric-label">Additional / Trip Expenses</div><div class="bh-metric-value">${formatInr(totalExpVal)}</div></div></div>
+          <div class="bh-metric-tile total"><div><div class="bh-metric-label">Total Amount</div><div class="bh-metric-value">${formatInr(totalAmt)}</div></div></div>
+          ${totalAmt > 0 ? `<div class="bh-metric-tile profit"><div><div class="bh-metric-label">Net Profit</div><div class="bh-metric-value">${formatInr(netProfit)}</div></div></div>` : ''}
+        </div>
+
+        ${(breakdownParts.length || expNotes) ? `
+          <div class="tdm-breakdown-box">
+            ${breakdownParts.length ? `<div><strong>Expense Breakdown:</strong> ${breakdownParts.join(' • ')}</div>` : ''}
+            ${expNotes ? `<div style="margin-top:${breakdownParts.length ? '4px' : '0'};"><strong>Notes:</strong> ${escapeHtml(expNotes)}</div>` : ''}
+          </div>
+        ` : ''}
+
+        <div class="tdm-actions">
+          ${tripStatus && !/completed|cancel/i.test(tripStatus)
+            ? `<button type="button" class="btn-green-filled" onclick="closeModal(); setBookingStatus('${idAttr}','Completed');">&#10003; Mark Completed</button>`
+            : ''}
+          <button type="button" class="bh-btn-outline" onclick="openTripExpenseEditor('${idAttr}')">&#8377; Edit Trip Expenses</button>
+          <button type="button" class="bh-btn-primary" onclick="downloadBookingInvoiceDoc('${idAttr}')">&#11015; Download Invoice PDF</button>
+          <button type="button" class="bh-btn-outline" onclick="closeModal()">Close</button>
+        </div>
+      </div>
+    `);
+  } catch (err) {
+    console.error('openBookingTripDetailsModal error:', err);
+    renderTripDetailsFallbackModal(
+      'Unable to Display Trip Details',
+      'Some data in this trip record could not be formatted. Please close and try opening another record.'
+    );
+  }
+}
+window.openBookingTripDetailsModal = openBookingTripDetailsModal;
 
 function renderBookingHistorySection() {
   const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
@@ -6340,11 +6532,15 @@ function renderInvoiceHistoryTableAreaHtml() {
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
               <span>Download PDF</span>
             </button>
-            <button type="button" class="ih-act-btn outline" onclick="openBookingModal('${b.id}', true)">
+            <button type="button" class="ih-act-btn outline" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              <span>View Trip Details</span>
+            </button>
+            <button type="button" class="ih-act-btn outline" onclick="openBookingModal('${escapeJsSingleQuotedAttr(b.id)}', true)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               <span>Edit Details</span>
             </button>
-            <button type="button" class="ih-act-btn danger" onclick="deleteBooking('${b.id}')">
+            <button type="button" class="ih-act-btn danger" onclick="deleteBooking('${escapeJsSingleQuotedAttr(b.id)}')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
               <span>Delete</span>
             </button>
@@ -9272,7 +9468,7 @@ function renderTripExpensesSection() {
             <td class="center"><span class="te-status-pill completed">&#10003; Completed</span></td>
             <td class="center">
               <div class="te-actions-cell">
-                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${b.id}')" title="View Trip Details">${eyeSvg}</button>
+                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')" title="View Trip Details">${eyeSvg}</button>
                 <button type="button" class="te-icon-btn edit" onclick="openTripExpenseEditor('${b.id}')" title="Edit Trip Expenses">${pencilSvg}</button>
                 <button type="button" class="te-icon-btn del" onclick="deleteBooking('${b.id}')" title="Delete Trip">${trashSvg}</button>
               </div>
@@ -9314,7 +9510,7 @@ function renderTripExpensesSection() {
             <td class="num" style="font-weight:800; color:#DC2626;">${tot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td class="center">
               <div class="te-actions-cell">
-                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${b.id}')" title="View Trip Details">${eyeSvg}</button>
+                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')" title="View Trip Details">${eyeSvg}</button>
                 <button type="button" class="te-icon-btn edit" onclick="openTripExpenseEditor('${b.id}')" title="Edit Trip Expenses">${pencilSvg}</button>
                 <button type="button" class="te-icon-btn del" onclick="deleteBooking('${b.id}')" title="Delete Trip">${trashSvg}</button>
               </div>
@@ -9360,7 +9556,7 @@ function renderTripExpensesSection() {
             <td class="center"><span class="te-status-pill completed">${margin}%</span></td>
             <td class="center">
               <div class="te-actions-cell">
-                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${b.id}')" title="View Trip Details">${eyeSvg}</button>
+                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')" title="View Trip Details">${eyeSvg}</button>
                 <button type="button" class="te-icon-btn edit" onclick="openTripExpenseEditor('${b.id}')" title="Edit Trip Expenses">${pencilSvg}</button>
                 <button type="button" class="te-icon-btn del" onclick="deleteBooking('${b.id}')" title="Delete Trip">${trashSvg}</button>
               </div>
@@ -9405,7 +9601,7 @@ function renderTripExpensesSection() {
             <td class="center"><span class="te-status-pill completed">&#10003; Completed</span></td>
             <td class="center">
               <div class="te-actions-cell">
-                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${b.id}')" title="View Trip Details">${eyeSvg}</button>
+                <button type="button" class="te-icon-btn view" onclick="openBookingTripDetailsModal('${escapeJsSingleQuotedAttr(b.id)}')" title="View Trip Details">${eyeSvg}</button>
                 <button type="button" class="te-icon-btn edit" onclick="openTripExpenseEditor('${b.id}')" title="Edit Trip Expenses">${pencilSvg}</button>
                 <button type="button" class="te-icon-btn del" onclick="deleteBooking('${b.id}')" title="Delete Trip">${trashSvg}</button>
               </div>
@@ -13961,15 +14157,33 @@ function openModal(html) {
   if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
   const container = document.getElementById('modal-container');
   const backdrop = document.getElementById('modal-backdrop');
-  if (container) container.innerHTML = html;
+  if (backdrop) {
+    backdrop.classList.remove('agt-no-overlay');
+    backdrop.style.display = '';
+    backdrop.scrollTop = 0;
+  }
+  if (container) {
+    container.style.display = '';
+    container.innerHTML = html;
+    container.scrollTop = 0;
+    const scroller = container.querySelector('.modal-body-scroll');
+    if (scroller) scroller.scrollTop = 0;
+  }
   if (backdrop) backdrop.classList.add('open');
 }
 
 function closeModal() {
   const backdrop = document.getElementById('modal-backdrop');
   const container = document.getElementById('modal-container');
-  if (backdrop) backdrop.classList.remove('open');
-  if (container) container.innerHTML = '';
+  if (backdrop) {
+    backdrop.classList.remove('open');
+    backdrop.classList.remove('agt-no-overlay');
+    backdrop.scrollTop = 0;
+  }
+  if (container) {
+    container.innerHTML = '';
+    container.scrollTop = 0;
+  }
   if (state.pendingRemoteRender && !state.isFormOpen && state.activeEmail) {
     state.pendingRemoteRender = false;
     setTimeout(() => {

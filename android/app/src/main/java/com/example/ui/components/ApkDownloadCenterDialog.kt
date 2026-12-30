@@ -1976,6 +1976,18 @@ fun EmbeddedWebPagePreviewScreen(
         if(typeof escapeHtml === 'function') return escapeHtml(v);
         return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       }
+      function escJsAttr(v){
+        if(typeof escapeJsSingleQuotedAttr === 'function') return escapeJsSingleQuotedAttr(v);
+        return String(v == null ? '' : v)
+          .replace(/\\/g, '\\\\')
+          .replace(/'/g, "\\'")
+          .replace(/\r/g, '\\r')
+          .replace(/\n/g, '\\n')
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
       function inr(n){
         if(typeof formatInr === 'function') return formatInr(n);
         return '₹' + (Number(n) || 0).toLocaleString('en-IN');
@@ -2003,7 +2015,7 @@ fun EmbeddedWebPagePreviewScreen(
         var driverLine = esc(b.driverName || 'Auto Assigned') + (b.driverPhone ? (' (' + esc(b.driverPhone) + ')') : '');
         var gstPct = Number(b.gstPercent) || 0;
         var tripExp = (typeof getBookingTripExpensesTotal === 'function') ? getBookingTripExpensesTotal(b) : 0;
-        var idEsc = esc(b.id);
+        var idEsc = escJsAttr(b.id);
         return '<div class="aih-card">' +
           '<div class="aih-head">' +
             '<div class="aih-doc-tile" aria-hidden="true">' +
